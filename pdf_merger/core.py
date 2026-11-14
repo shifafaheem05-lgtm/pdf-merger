@@ -1,12 +1,15 @@
 """PDF operations built on pypdf.  All page numbers shown to users are 1-based."""
 from __future__ import annotations
 
+import contextlib
+import os
 import re
+import tempfile
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Dict, Iterable, List, NamedTuple, Optional, Sequence, Tuple
 
 from pypdf import PdfReader, PdfWriter
-from pypdf.errors import PdfReadError
+from pypdf.errors import DependencyError, PdfReadError, PdfStreamError
 
 
 class PdfToolError(Exception):
@@ -75,15 +78,20 @@ def open_pdf(path, password: Optional[str] = None) -> PdfReader:
     try:
         reader = PdfReader(str(path))
         if reader.is_encrypted:
-            if not password:
-                raise PdfToolError(f"{path.name} is password protected (use --password)")
-            if reader.decrypt(password) == 0:
+            # Many PDFs are "owner locked" only: they open with an empty user password.
+            # Try the given password, or an empty one, before asking the user for it.
+            if reader.decrypt(password or "") == 0:
+                if not password:
+                    raise PdfToolError(f"{path.name} is password protected (a password is required)")
                 raise PdfToolError(f"wrong password for {path.name}")
         _ = len(reader.pages)  # force parsing so broken files fail here
         return reader
     except PdfToolError:
         raise
-    except (PdfReadError, OSError, ValueError) as exc:
+    except DependencyError:
+        raise PdfToolError(f"{path.name} uses encryption that needs the 'cryptography' package") from None
+    except (PdfReadError, PdfStreamError, OSError, ValueError, KeyError, TypeError,
+            AttributeError, IndexError, RecursionError) as exc:
         raise PdfToolError(f"cannot read {path.name}: {exc}") from None
 
 
@@ -94,83 +102,151 @@ def _check_output(output, inputs: Iterable[Path], overwrite: bool) -> Path:
     for src in inputs:
         if output.resolve() == Path(src).resolve():
             raise PdfToolError("output file would overwrite an input file")
+    if output.is_dir():
+        raise PdfToolError(f"output path is a directory: {output}")
     if output.exists() and not overwrite:
         raise PdfToolError(f"{output} already exists (use --force to overwrite)")
-    output.parent.mkdir(parents=True, exist_ok=True)
     return output
 
 
 def _save(writer: PdfWriter, output: Path) -> None:
-    with open(output, "wb") as fh:
-        writer.write(fh)
+    """Write atomically: build a temp file next to the target, then rename it into place.
+
+    A crash or full disk can therefore never leave a half-written PDF at `output`.
+    """
+    tmp_name = None
+    try:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp_name = tempfile.mkstemp(prefix=".pdfmerger-", suffix=".tmp", dir=output.parent)
+        with os.fdopen(fd, "wb") as fh:
+            writer.write(fh)
+        os.replace(tmp_name, output)
+        tmp_name = None
+    except OSError as exc:
+        raise PdfToolError(f"cannot write {output}: {exc.strerror or exc}") from None
+    finally:
+        if tmp_name:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp_name)
+
+
+def _limit(count: int, max_pages: Optional[int]) -> None:
+    if max_pages is not None and count > max_pages:
+        raise PdfToolError(f"too many pages: {count} (limit is {max_pages})")
 
 
 # ---------------------------------------------------------------- operations
+class MergeInput(NamedTuple):
+    """One input of a merge. `title` is the bookmark text (defaults to the file name)."""
+    path: Path
+    pages: Optional[str] = None
+    password: Optional[str] = None
+    title: Optional[str] = None
+
+
+def _as_merge_input(item) -> MergeInput:
+    if isinstance(item, MergeInput):
+        return item
+    if isinstance(item, tuple):
+        return MergeInput(Path(item[0]), *item[1:])
+    path, spec = split_spec(str(item))
+    return MergeInput(path, spec)
+
+
 def merge(inputs: Sequence, output, bookmarks: bool = True, overwrite: bool = False,
-          password: Optional[str] = None) -> Dict[str, int]:
-    """Merge PDFs in the given order. An input may carry a page range: 'a.pdf:1-3'."""
+          password: Optional[str] = None, max_pages: Optional[int] = None) -> Dict[str, int]:
+    """Merge PDFs in the given order.
+
+    An input may be 'a.pdf:1-3', a (path, pages) tuple, or a MergeInput (which can carry its
+    own password and bookmark title; `password` is the fallback for inputs without one).
+    """
     if len(inputs) < 2:
         raise PdfToolError("give at least two PDF files to merge")
-    parsed = [split_spec(str(i)) if not isinstance(i, tuple) else i for i in inputs]
-    output = _check_output(output, [p for p, _ in parsed], overwrite)
+    parsed = [_as_merge_input(i) for i in inputs]
+    output = _check_output(output, [m.path for m in parsed], overwrite)
 
     writer = PdfWriter()
-    for path, spec in parsed:
-        reader = open_pdf(path, password)
-        indexes = parse_page_ranges(spec or "all", len(reader.pages))
+    for m in parsed:
+        reader = open_pdf(m.path, m.password or password)
+        indexes = parse_page_ranges(m.pages or "all", len(reader.pages))
+        _limit(len(writer.pages) + len(indexes), max_pages)
         first_page = len(writer.pages)
         for i in indexes:
             writer.add_page(reader.pages[i])
         if bookmarks:
-            writer.add_outline_item(path.stem, first_page)
+            writer.add_outline_item(m.title or m.path.stem, first_page)
     _save(writer, output)
     return {"files": len(parsed), "pages": len(writer.pages)}
 
 
+def list_folder_pdfs(folder) -> List[Path]:
+    """PDF files directly inside `folder` (any letter case of '.pdf'), in natural order."""
+    return sorted((p for p in Path(folder).iterdir() if p.is_file() and p.suffix.lower() == ".pdf"),
+                  key=natural_key)
+
+
 def merge_folder(folder, output, bookmarks: bool = True, overwrite: bool = False,
-                 password: Optional[str] = None) -> Dict[str, int]:
+                 password: Optional[str] = None, max_pages: Optional[int] = None) -> Dict[str, int]:
     folder = Path(folder)
     if not folder.is_dir():
         raise PdfToolError(f"folder not found: {folder}")
-    output_path = Path(output)
-    files = sorted((p for p in folder.glob("*.pdf") if p.resolve() != output_path.resolve()),
-                   key=natural_key)
+    out_resolved = Path(output).resolve()
+    files = [p for p in list_folder_pdfs(folder) if p.resolve() != out_resolved]
     if len(files) < 2:
         raise PdfToolError(f"need at least two PDF files in {folder} (found {len(files)})")
-    return merge([(f, None) for f in files], output, bookmarks, overwrite, password)
+    return merge([(f, None) for f in files], output, bookmarks, overwrite, password, max_pages)
 
 
 def split(input_pdf, out_dir, every: int = 1, overwrite: bool = False,
-          password: Optional[str] = None) -> List[Path]:
-    """Cut a PDF into parts of `every` pages each: name_part01.pdf, name_part02.pdf ..."""
+          password: Optional[str] = None, max_pages: Optional[int] = None) -> List[Path]:
+    """Cut a PDF into parts of `every` pages each: name_part01.pdf, name_part02.pdf ...
+
+    All target names are checked first, and a failure part-way removes the parts this call
+    created, so you never end up with a half-finished set.
+    """
     if every < 1:
         raise PdfToolError("--every must be at least 1")
     reader = open_pdf(input_pdf, password)
     out_dir = Path(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
     stem = Path(input_pdf).stem
     total = len(reader.pages)
+    _limit(total, max_pages)
     width = max(2, len(str(-(-total // every))))
 
-    outputs: List[Path] = []
-    for n, start in enumerate(range(0, total, every), start=1):
-        target = out_dir / f"{stem}_part{n:0{width}d}.pdf"
-        if target.exists() and not overwrite:
-            raise PdfToolError(f"{target} already exists (use --force to overwrite)")
-        writer = PdfWriter()
-        for i in range(start, min(start + every, total)):
-            writer.add_page(reader.pages[i])
-        _save(writer, target)
-        outputs.append(target)
-    return outputs
+    targets = [out_dir / f"{stem}_part{n:0{width}d}.pdf"
+               for n, _ in enumerate(range(0, total, every), start=1)]
+    if out_dir.exists() and not out_dir.is_dir():
+        raise PdfToolError(f"output path is not a directory: {out_dir}")
+    if not overwrite:
+        for target in targets:
+            if target.exists():
+                raise PdfToolError(f"{target} already exists (use --force to overwrite)")
+
+    created: List[Path] = []
+    try:
+        for target, start in zip(targets, range(0, total, every)):
+            writer = PdfWriter()
+            for i in range(start, min(start + every, total)):
+                writer.add_page(reader.pages[i])
+            existed = target.exists()
+            _save(writer, target)
+            if not existed:
+                created.append(target)
+    except PdfToolError:
+        for f in created:
+            with contextlib.suppress(OSError):
+                f.unlink()
+        raise
+    return targets
 
 
 def extract(input_pdf, output, pages: str, overwrite: bool = False,
-            password: Optional[str] = None) -> int:
+            password: Optional[str] = None, max_pages: Optional[int] = None) -> int:
     """Copy selected pages (e.g. '1-3,7') into a new PDF. Returns the page count."""
     output = _check_output(output, [input_pdf], overwrite)
     reader = open_pdf(input_pdf, password)
     indexes = parse_page_ranges(pages, len(reader.pages))
+    _limit(len(indexes), max_pages)
     writer = PdfWriter()
     for i in indexes:
         writer.add_page(reader.pages[i])
@@ -179,12 +255,13 @@ def extract(input_pdf, output, pages: str, overwrite: bool = False,
 
 
 def rotate(input_pdf, output, degrees: int, pages: str = "all", overwrite: bool = False,
-           password: Optional[str] = None) -> int:
+           password: Optional[str] = None, max_pages: Optional[int] = None) -> int:
     """Rotate pages clockwise by 90, 180 or 270 degrees. Returns pages rotated."""
     if degrees % 90 != 0 or degrees % 360 == 0:
         raise PdfToolError("degrees must be 90, 180 or 270")
     output = _check_output(output, [input_pdf], overwrite)
     reader = open_pdf(input_pdf, password)
+    _limit(len(reader.pages), max_pages)
     targets = set(parse_page_ranges(pages, len(reader.pages)))
     writer = PdfWriter()
     for i, page in enumerate(reader.pages):
@@ -198,7 +275,10 @@ def rotate(input_pdf, output, degrees: int, pages: str = "all", overwrite: bool 
 def info(input_pdf, password: Optional[str] = None) -> Dict[str, object]:
     path = Path(input_pdf)
     reader = open_pdf(path, password)
-    meta = reader.metadata
+    try:
+        meta = reader.metadata
+    except Exception:  # damaged metadata must not make the whole file unreadable
+        meta = None
     first = reader.pages[0].mediabox if len(reader.pages) else None
     return {
         "file": path.name,
@@ -207,4 +287,5 @@ def info(input_pdf, password: Optional[str] = None) -> Dict[str, object]:
         "page_size_points": (round(float(first.width)), round(float(first.height))) if first else None,
         "title": (meta.title if meta else None) or "",
         "author": (meta.author if meta else None) or "",
+        "encrypted": bool(reader.is_encrypted),
     }

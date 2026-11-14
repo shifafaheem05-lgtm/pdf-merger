@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-from . import core
+from . import __version__, core
 from .core import PdfToolError
 
 
@@ -15,6 +15,7 @@ def _common(p: argparse.ArgumentParser) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="pdf_merger", description="Merge, split, extract and rotate PDFs.")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p = sub.add_parser("merge", help="merge PDFs in the order given (file.pdf:1-3 picks pages)")
@@ -83,6 +84,9 @@ def main(argv=None) -> int:
     except PdfToolError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
+    except KeyboardInterrupt:
+        print("Cancelled.", file=sys.stderr)
+        return 130
 
 
 if __name__ == "__main__":

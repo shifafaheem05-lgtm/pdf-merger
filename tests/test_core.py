@@ -4,18 +4,20 @@ from pathlib import Path
 
 from pypdf import PdfReader, PdfWriter
 
-from pdf_merger import (PdfToolError, extract, info, merge, merge_folder,
+from pdf_merger import (MergeInput, PdfToolError, extract, info, merge, merge_folder,
                         parse_page_ranges, rotate, split)
 from pdf_merger.cli import main
 from pdf_merger.core import natural_key, split_spec
 
 
-def make_pdf(path, widths, password=None):
+def make_pdf(path, widths, password=None, owner_only=False):
     """Create a PDF whose page i has width widths[i]; width acts as the page's identity."""
     w = PdfWriter()
     for width in widths:
         w.add_blank_page(width=width, height=100)
-    if password:
+    if owner_only:  # opens without a password (empty user password)
+        w.encrypt("", owner_password="owner")
+    elif password:
         w.encrypt(password)
     with open(path, "wb") as fh:
         w.write(fh)
@@ -151,6 +153,90 @@ class CliTests(unittest.TestCase):
             self.assertEqual(main(["info", str(out)]), 0)
             self.assertEqual(main(["merge", str(a), str(b), "-o", str(out)]), 1)  # exists
             self.assertEqual(main(["extract", str(out), "-p", "99", "-o", str(d / "x.pdf")]), 1)
+
+
+class RegressionTests(unittest.TestCase):
+    """One test per bug found during the Phase-1 audit."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.d = Path(self._tmp.name)
+        self.a = make_pdf(self.d / "a.pdf", [200, 210, 220])
+        self.b = make_pdf(self.d / "b.pdf", [300, 310])
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def test_owner_locked_pdf_opens_without_password(self):
+        locked = make_pdf(self.d / "locked.pdf", [250, 260], owner_only=True)
+        self.assertEqual(info(locked)["pages"], 2)
+        out = self.d / "m.pdf"
+        merge([locked, self.a], out)
+        self.assertEqual(widths(out), [250, 260, 200, 210, 220])
+
+    def test_merge_folder_accepts_uppercase_extension(self):
+        folder = self.d / "up"; folder.mkdir()
+        make_pdf(folder / "X1.PDF", [100]); make_pdf(folder / "X2.PDF", [110])
+        out = self.d / "out.pdf"
+        self.assertEqual(merge_folder(folder, out)["files"], 2)
+        self.assertEqual(widths(out), [100, 110])
+
+    def test_split_failure_leaves_nothing_behind(self):
+        parts = self.d / "parts"; parts.mkdir()
+        (parts / "a_part02.pdf").write_text("EXISTING")
+        with self.assertRaises(PdfToolError):
+            split(self.a, parts, every=1)
+        self.assertEqual(sorted(p.name for p in parts.iterdir()), ["a_part02.pdf"])
+        self.assertEqual((parts / "a_part02.pdf").read_text(), "EXISTING")
+
+    def test_output_that_is_a_directory_is_a_clean_error(self):
+        target = self.d / "dir.pdf"; target.mkdir()
+        with self.assertRaises(PdfToolError):
+            merge([self.a, self.b], target, overwrite=True)
+        self.assertEqual(main(["merge", str(self.a), str(self.b), "-o", str(target), "--force"]), 1)
+
+    def test_failed_merge_creates_no_folders(self):
+        with self.assertRaises(PdfToolError):
+            merge([self.a, self.d / "nope.pdf"], self.d / "newdir" / "sub" / "o.pdf")
+        self.assertFalse((self.d / "newdir").exists())
+
+    def test_save_is_atomic_and_leaves_no_temp_files(self):
+        out = self.d / "out.pdf"
+        merge([self.a, self.b], out)
+        self.assertEqual([p.name for p in self.d.glob(".pdfmerger-*")], [])
+        # a failing write must keep the previous good file intact
+        before = out.read_bytes()
+        with self.assertRaises(PdfToolError):
+            merge([self.a, self.d / "nope.pdf"], out, overwrite=True)
+        self.assertEqual(out.read_bytes(), before)
+
+    def test_version_flag(self):
+        with self.assertRaises(SystemExit) as cm:
+            main(["--version"])
+        self.assertEqual(cm.exception.code, 0)
+
+    def test_per_input_password_and_title(self):
+        enc = make_pdf(self.d / "enc.pdf", [250], password="s3cret")
+        out = self.d / "m.pdf"
+        merge([MergeInput(self.a), MergeInput(enc, None, "s3cret", "Secret part")], out)
+        self.assertEqual([o.title for o in PdfReader(str(out)).outline], ["a", "Secret part"])
+
+    def test_max_pages_limit(self):
+        with self.assertRaises(PdfToolError):
+            merge([self.a, self.b], self.d / "o.pdf", max_pages=4)
+        with self.assertRaises(PdfToolError):
+            split(self.a, self.d / "s", max_pages=2)
+        with self.assertRaises(PdfToolError):
+            extract(self.a, self.d / "e.pdf", "1-3", max_pages=2)
+        with self.assertRaises(PdfToolError):
+            rotate(self.a, self.d / "r.pdf", 90, max_pages=2)
+
+    def test_cli_split_rotate_and_errors(self):
+        out = self.d / "r.pdf"
+        self.assertEqual(main(["rotate", str(self.a), "-r", "180", "-o", str(out)]), 0)
+        self.assertEqual(main(["split", str(self.a), "-d", str(self.d / "sp"), "--every", "2"]), 0)
+        self.assertEqual(main(["split", str(self.a), "-d", str(self.d / "sp"), "--every", "2"]), 1)
+        self.assertEqual(main(["info", str(self.d / "missing.pdf")]), 1)
 
 
 if __name__ == "__main__":
