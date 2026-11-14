@@ -1,0 +1,113 @@
+# PDF Merger
+
+A command-line toolkit to **merge, split, extract and rotate PDF files**, written in Python with [pypdf](https://pypdf.readthedocs.io/). It validates every input, never overwrites your files by accident, and handles password-protected PDFs.
+
+## Features
+
+- **Merge** PDFs in the order you give, with a **bookmark for each source file**.
+- **Pick pages while merging** – `report.pdf:1-3` takes only pages 1 to 3.
+- **Merge a whole folder** in natural order (`file2.pdf` comes before `file10.pdf`).
+- **Split** a PDF into parts of N pages each.
+- **Extract** chosen pages, including reordering (`3,1` gives page 3 then page 1).
+- **Rotate** all or selected pages by 90, 180 or 270 degrees.
+- **Info** command showing page count, page size, file size and metadata.
+- **Safe by default** – refuses to overwrite files (use `--force`) and never lets the output replace an input.
+- **Encrypted PDFs** supported with `--password`; clear errors for wrong passwords, missing files and corrupt PDFs.
+- **16 automated tests.**
+
+## Tech Stack
+
+Python · pypdf
+
+## Getting Started
+
+```bash
+git clone https://github.com/shifafaheem05-lgtm/pdf-merger.git
+cd pdf-merger
+
+python -m venv venv
+venv\Scripts\activate          # Windows
+# source venv/bin/activate     # macOS / Linux
+
+pip install -r requirements.txt
+```
+
+## Usage
+
+```bash
+# Merge files in order
+python -m pdf_merger merge a.pdf b.pdf c.pdf -o merged.pdf
+
+# Merge only some pages: all of a.pdf, page 1 of b.pdf, pages 2-3 of c.pdf
+python -m pdf_merger merge a.pdf b.pdf:1 c.pdf:2-3 -o merged.pdf
+
+# Merge every PDF in a folder
+python -m pdf_merger merge-folder my_scans/ -o all_scans.pdf
+
+# Split into 2-page parts (created in split_output/)
+python -m pdf_merger split merged.pdf --every 2
+
+# Extract pages 1-3 and 7
+python -m pdf_merger extract merged.pdf -p 1-3,7 -o selected.pdf
+
+# Rotate page 1 by 90 degrees clockwise
+python -m pdf_merger rotate merged.pdf -r 90 -p 1 -o rotated.pdf
+
+# Show information
+python -m pdf_merger info merged.pdf
+```
+
+Page ranges: `5` (one page), `2-4` (range), `7-` (page 7 to the end), `-3` (start to page 3), `all`.
+Add `--force` to overwrite an existing output file and `--password SECRET` for encrypted PDFs.
+
+### Example output
+
+```
+$ python -m pdf_merger merge report.pdf invoice.pdf:1 notes.pdf:2-3 -o combined.pdf
+Merged 3 files (5 pages) into combined.pdf
+```
+
+### Use it from Python
+
+```python
+from pdf_merger import merge, extract
+
+merge(["a.pdf", "b.pdf"], "merged.pdf")
+extract("merged.pdf", "first_two.pdf", "1-2")
+```
+
+## Run the tests
+
+```bash
+python -m unittest discover -s tests -t .
+```
+
+## Project Structure
+
+```
+pdf_merger/
+├── core.py       page-range parser and all PDF operations
+├── cli.py        command-line interface
+└── __main__.py   enables: python -m pdf_merger
+tests/            unit tests (PDFs are generated on the fly)
+```
+
+## How It Works
+
+1. `parse_page_ranges` converts text like `1-3,7` into 0-based page indexes and rejects invalid input (page 0, backwards ranges, pages that do not exist).
+2. `open_pdf` checks the file exists, is a PDF, and unlocks it when a password is needed.
+3. Operations copy the chosen pages into a new `PdfWriter` and save it, so the original files are never modified.
+
+## Limitations
+
+Merging keeps pages as they are – it does not compress files or merge form fields. Very large PDFs are processed in memory.
+
+## Future Improvements
+
+A simple drag-and-drop desktop or web interface, page-number stamping, and PDF compression.
+
+## Author
+
+**Shifa Faheem** – [GitHub](https://github.com/shifafaheem05-lgtm) · [LinkedIn](https://www.linkedin.com/in/shifa-faheem-dev)
+
+Released under the [MIT License](LICENSE).
