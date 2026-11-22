@@ -12,8 +12,10 @@ A command-line toolkit to **merge, split, extract and rotate PDF files**, writte
 - **Rotate** all or selected pages by 90, 180 or 270 degrees.
 - **Info** command showing page count, page size, file size and metadata.
 - **Safe by default** – refuses to overwrite files (use `--force`) and never lets the output replace an input.
-- **Encrypted PDFs** supported with `--password`; clear errors for wrong passwords, missing files and corrupt PDFs.
-- **16 automated tests.**
+- **Encrypted PDFs** supported; clear errors for wrong passwords, missing files and corrupt PDFs. Passwords can be typed hidden (`--ask-password`) or read from the `PDF_MERGER_PASSWORD` variable, so they stay out of shell history.
+- **Atomic writes** – output is written to a temp file and renamed, so a failure never leaves a half-written PDF.
+- **`--max-pages N`** safety limit on how large an output may get.
+- **34 automated tests.**
 
 ## Tech Stack
 
@@ -30,6 +32,8 @@ venv\Scripts\activate          # Windows
 # source venv/bin/activate     # macOS / Linux
 
 pip install -r requirements.txt
+# optional: install the `pdf-merger` command
+pip install .
 ```
 
 ## Usage
@@ -57,8 +61,10 @@ python -m pdf_merger rotate merged.pdf -r 90 -p 1 -o rotated.pdf
 python -m pdf_merger info merged.pdf
 ```
 
-Page ranges: `5` (one page), `2-4` (range), `7-` (page 7 to the end), `-3` (start to page 3), `all`.
-Add `--force` to overwrite an existing output file and `--password SECRET` for encrypted PDFs.
+Page ranges (spaces allowed, ASCII digits only): `5` (one page), `2-4` (range), `7-` (page 7 to the end), `-3` (start to page 3), `all`.
+Add `--force` to overwrite an existing output file.
+
+Password-protected PDFs: use `--ask-password` (hidden prompt), set `PDF_MERGER_PASSWORD`, or pass `--password SECRET` (convenient, but visible in shell history and process lists). **Outputs are never encrypted**, so a warning is printed when an encrypted input is used.
 
 ### Example output
 

@@ -239,5 +239,77 @@ class RegressionTests(unittest.TestCase):
         self.assertEqual(main(["info", str(self.d / "missing.pdf")]), 1)
 
 
+
+class HardeningTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.d = Path(self._tmp.name)
+        self.a = make_pdf(self.d / "a.pdf", [200, 210, 220])
+        self.b = make_pdf(self.d / "b.pdf", [300])
+        self.enc = make_pdf(self.d / "enc.pdf", [250], password="secret")
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def test_ranges_ascii_digits_only_and_spaces_around_hyphen(self):
+        self.assertEqual(parse_page_ranges("1 - 3", 5), [0, 1, 2])
+        self.assertEqual(parse_page_ranges("3 -", 5), [2, 3, 4])
+        for spec in ["\uff11", "\u0663", "\u00b2"]:  # full-width, Arabic-Indic, superscript
+            with self.assertRaises(PdfToolError, msg=spec):
+                parse_page_ranges(spec, 5)
+
+    def test_warns_when_encrypted_input_gives_plain_output(self):
+        with self.assertLogs("pdf_merger", level="WARNING") as cm:
+            extract(self.enc, self.d / "plain.pdf", "1", password="secret")
+        self.assertIn("NOT be encrypted", cm.output[0])
+        self.assertFalse(PdfReader(str(self.d / "plain.pdf")).is_encrypted)
+
+    def test_info_on_encrypted_does_not_warn(self):
+        with self.assertNoLogs("pdf_merger", level="WARNING"):
+            info(self.enc, password="secret")
+
+    def test_max_pages_limit(self):
+        with self.assertRaises(PdfToolError):
+            merge([self.a, self.b], self.d / "o.pdf", max_pages=3)
+        self.assertFalse((self.d / "o.pdf").exists())
+        self.assertEqual(merge([self.a, self.b], self.d / "o.pdf", max_pages=4)["pages"], 4)
+
+
+class CliHardeningTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.d = Path(self._tmp.name)
+        self.a = make_pdf(self.d / "a.pdf", [200, 210])
+        self.enc = make_pdf(self.d / "enc.pdf", [250], password="secret")
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def test_password_from_environment(self):
+        import os
+        from unittest import mock
+        with mock.patch.dict(os.environ, {"PDF_MERGER_PASSWORD": "secret"}):
+            self.assertEqual(main(["info", str(self.enc)]), 0)
+        with mock.patch.dict(os.environ, {"PDF_MERGER_PASSWORD": "wrong"}):
+            self.assertEqual(main(["info", str(self.enc)]), 1)
+
+    def test_ask_password_prompt(self):
+        from unittest import mock
+        with mock.patch("getpass.getpass", return_value="secret"):
+            self.assertEqual(main(["info", str(self.enc), "--ask-password"]), 0)
+
+    def test_max_pages_flag_and_every_subcommand(self):
+        out = self.d / "m.pdf"
+        self.assertEqual(main(["merge", str(self.a), str(self.a), "-o", str(out), "--max-pages", "3"]), 1)
+        self.assertEqual(main(["merge", str(self.a), str(self.a), "-o", str(out)]), 0)
+        self.assertEqual(main(["split", str(out), "-d", str(self.d / "parts"), "--every", "3"]), 0)
+        self.assertEqual(main(["rotate", str(out), "-r", "90", "-p", "1", "-o", str(self.d / "r.pdf")]), 0)
+        self.assertEqual(main(["merge-folder", str(self.d / "parts"), "-o", str(self.d / "mf.pdf")]), 0)
+        self.assertEqual(main(["extract", str(out), "-p", "2-3", "-o", str(self.d / "e.pdf")]), 0)
+
+    def test_output_is_directory_gives_clean_error(self):
+        (self.d / "dir.pdf").mkdir()
+        self.assertEqual(main(["extract", str(self.a), "-p", "1", "-o", str(self.d / "dir.pdf"), "--force"]), 1)
+
 if __name__ == "__main__":
     unittest.main()

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import contextlib
+import logging
 import os
 import re
 import tempfile
@@ -10,6 +11,9 @@ from typing import Dict, Iterable, List, NamedTuple, Optional, Sequence, Tuple
 
 from pypdf import PdfReader, PdfWriter
 from pypdf.errors import DependencyError, PdfReadError, PdfStreamError
+
+
+log = logging.getLogger("pdf_merger")
 
 
 class PdfToolError(Exception):
@@ -39,10 +43,10 @@ def parse_page_ranges(spec: str, total: int) -> List[int]:
         part = part.strip()
         if not part:
             raise PdfToolError(f"empty item in page range '{spec}'")
-        if re.fullmatch(r"\d+", part):
+        if re.fullmatch(r"[0-9]+", part):
             start = end = int(part)
-        elif re.fullmatch(r"\d*-\d*", part) and part != "-":
-            a, b = part.split("-")
+        elif re.fullmatch(r"[0-9]*\s*-\s*[0-9]*", part) and part != "-":
+            a, b = (x.strip() for x in part.split("-"))
             start = int(a) if a else 1
             end = int(b) if b else total
         else:
@@ -57,7 +61,7 @@ def parse_page_ranges(spec: str, total: int) -> List[int]:
     return pages
 
 
-_RANGE_SUFFIX = re.compile(r"^[\d,\-\s]+$|^all$", re.I)
+_RANGE_SUFFIX = re.compile(r"^[0-9,\-\s]+$|^all$", re.I)
 
 
 def split_spec(arg: str) -> Tuple[Path, Optional[str]]:
@@ -69,7 +73,7 @@ def split_spec(arg: str) -> Tuple[Path, Optional[str]]:
     return Path(arg), None
 
 
-def open_pdf(path, password: Optional[str] = None) -> PdfReader:
+def open_pdf(path, password: Optional[str] = None, writes_output: bool = True) -> PdfReader:
     path = Path(path)
     if not path.is_file():
         raise PdfToolError(f"file not found: {path}")
@@ -85,6 +89,8 @@ def open_pdf(path, password: Optional[str] = None) -> PdfReader:
                     raise PdfToolError(f"{path.name} is password protected (a password is required)")
                 raise PdfToolError(f"wrong password for {path.name}")
         _ = len(reader.pages)  # force parsing so broken files fail here
+        if writes_output and reader.is_encrypted:
+            log.warning("%s is encrypted; the output file will NOT be encrypted", path.name)
         return reader
     except PdfToolError:
         raise
@@ -258,7 +264,7 @@ def rotate(input_pdf, output, degrees: int, pages: str = "all", overwrite: bool 
            password: Optional[str] = None, max_pages: Optional[int] = None) -> int:
     """Rotate pages clockwise by 90, 180 or 270 degrees. Returns pages rotated."""
     if degrees % 90 != 0 or degrees % 360 == 0:
-        raise PdfToolError("degrees must be 90, 180 or 270")
+        raise PdfToolError("degrees must be 90, 180 or 270 (a negative value turns counter-clockwise)")
     output = _check_output(output, [input_pdf], overwrite)
     reader = open_pdf(input_pdf, password)
     _limit(len(reader.pages), max_pages)
@@ -274,7 +280,7 @@ def rotate(input_pdf, output, degrees: int, pages: str = "all", overwrite: bool 
 
 def info(input_pdf, password: Optional[str] = None) -> Dict[str, object]:
     path = Path(input_pdf)
-    reader = open_pdf(path, password)
+    reader = open_pdf(path, password, writes_output=False)
     try:
         meta = reader.metadata
     except Exception:  # damaged metadata must not make the whole file unreadable
