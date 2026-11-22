@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% from "_macros.html" import csrf, pager, badge %}
+{% block title %}Users{% endblock %}
+{% block content %}
+<div class="row-between"><h1>Users</h1><a class="btn btn-primary" href="{{ url_for('admin.new_user') }}">Add user</a></div>{% include "admin/_nav.html" %}
+<form class="filters card" method="get" role="search"><div><label for="q">Search name or email</label><input id="q" name="q" value="{{ q }}" maxlength="100"></div><div class="actions"><button class="btn btn-primary" type="submit">Search</button> <a class="btn btn-ghost" href="{{ url_for('admin.users') }}">Reset</a></div></form>
+<section class="card">
+  {% if pagination.items %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>User</th><th>Role</th><th>Status</th><th>Jobs</th><th>Last sign-in</th><th>Actions</th></tr></thead>
+    <tbody>{% for u in pagination.items %}
+    <tr><td><strong>{{ u.name }}</strong><br><span class="muted">{{ u.email }}</span></td>
+      <td>{{ u.role }}</td>
+      <td>{% if not u.active %}<span class="badge badge-failed">disabled</span>{% elif u.is_locked() %}<span class="badge badge-failed">locked</span>{% else %}<span class="badge badge-done">active</span>{% endif %}</td>
+      <td>{{ counts.get(u.id, 0) }}</td><td class="nowrap">{{ u.last_login_at|when }}</td>
+      <td class="actions-cell">
+        <form method="post" action="{{ url_for('admin.set_active', user_id=u.id) }}" class="inline" {% if u.active %}data-confirm="Disable {{ u.email }}?"{% endif %}>{{ csrf() }}<input type="hidden" name="active" value="{{ 0 if u.active else 1 }}"><button class="btn btn-small" type="submit">{{ 'Disable' if u.active else 'Enable' }}</button></form>
+        <form method="post" action="{{ url_for('admin.set_role', user_id=u.id) }}" class="inline" data-confirm="Change role of {{ u.email }}?">{{ csrf() }}<input type="hidden" name="role" value="{{ 'user' if u.is_admin else 'admin' }}"><button class="btn btn-small" type="submit">{{ 'Make user' if u.is_admin else 'Make admin' }}</button></form>
+        {% if u.is_locked() %}<form method="post" action="{{ url_for('admin.unlock', user_id=u.id) }}" class="inline">{{ csrf() }}<button class="btn btn-small" type="submit">Unlock</button></form>{% endif %}
+      </td></tr>{% endfor %}</tbody></table></div>
+  {{ pager(pagination, 'admin.users', q=q) }}
+  {% else %}<div class="empty"><p><strong>No users found.</strong></p></div>{% endif %}
+</section>
+{% endblock %}

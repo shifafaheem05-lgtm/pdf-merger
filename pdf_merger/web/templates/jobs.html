@@ -1,0 +1,28 @@
+{% extends "base.html" %}{% from "_macros.html" import pager, badge %}
+{% block title %}My jobs{% endblock %}
+{% block content %}
+<div class="row-between"><h1>My jobs</h1>
+  <a class="btn btn-ghost" href="{{ url_for('main.export_jobs', **filters) }}">Export CSV</a></div>
+<form class="filters card" method="get" role="search">
+  <div><label for="q">Search</label><input id="q" name="q" value="{{ filters.q }}" placeholder="File name" maxlength="100"></div>
+  <div><label for="op">Operation</label><select id="op" name="op"><option value="">All</option>{% for k, m in operations.items() %}<option value="{{ k }}" {{ 'selected' if filters.op == k }}>{{ m.label }}</option>{% endfor %}</select></div>
+  <div><label for="status">Status</label><select id="status" name="status"><option value="">All</option><option value="done" {{ 'selected' if filters.status == 'done' }}>Done</option><option value="failed" {{ 'selected' if filters.status == 'failed' }}>Failed</option></select></div>
+  <div><label for="sort">Sort</label><select id="sort" name="sort"><option value="new" {{ 'selected' if filters.sort == 'new' }}>Newest</option><option value="old" {{ 'selected' if filters.sort == 'old' }}>Oldest</option><option value="size" {{ 'selected' if filters.sort == 'size' }}>Largest</option></select></div>
+  <div class="actions"><button class="btn btn-primary" type="submit">Apply</button> <a class="btn btn-ghost" href="{{ url_for('main.jobs') }}">Reset</a></div>
+</form>
+<section class="card">
+  {% if pagination.items %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>When</th><th>Operation</th><th>Files</th><th>Pages</th><th>Size</th><th>Status</th><th></th></tr></thead>
+    <tbody>{% for j in pagination.items %}
+      <tr><td>{{ j.created_at|when }}</td><td>{{ j.operation|capitalize }}</td><td class="trunc">{{ j.input_names|join(', ') }}</td><td>{{ j.pages or '-' }}</td><td>{{ j.output_size|filesize if j.stored_name else '-' }}</td><td>{{ badge(j.status) }}</td>
+        <td class="nowrap"><a href="{{ url_for('main.job_detail', job_id=j.id) }}">Open</a>{% if j.available %} &middot; <a href="{{ url_for('main.download', job_id=j.id) }}">Download</a>{% endif %}</td></tr>
+    {% endfor %}</tbody></table></div>
+  {{ pager(pagination, 'main.jobs', **filters) }}
+  {% elif filters.q or filters.op or filters.status %}
+  <div class="empty"><p><strong>No jobs match these filters.</strong></p><p><a href="{{ url_for('main.jobs') }}">Clear filters</a></p></div>
+  {% else %}
+  <div class="empty"><p><strong>No jobs yet.</strong></p><p><a class="btn btn-primary" href="{{ url_for('main.index') }}">Start your first job</a></p></div>
+  {% endif %}
+</section>
+{% endblock %}

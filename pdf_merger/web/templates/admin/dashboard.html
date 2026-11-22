@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Admin{% endblock %}
+{% block content %}
+<h1>Administration</h1>{% include "admin/_nav.html" %}
+<section class="stats">
+  <div class="card stat"><span class="num">{{ users_total }}</span><span class="muted">users ({{ users_active }} active)</span></div>
+  <div class="card stat"><span class="num">{{ jobs_total }}</span><span class="muted">jobs ({{ failed }} failed)</span></div>
+  <div class="card stat"><span class="num">{{ pages }}</span><span class="muted">pages produced</span></div>
+  <div class="card stat"><span class="num">{{ storage|filesize }}</span><span class="muted">stored results</span></div>
+</section>
+<div class="grid2">
+  <section class="card"><h2>Jobs, last 7 days</h2>
+    <ul class="bars">{% for label, count in daily %}<li><span class="lbl">{{ label }}</span><meter min="0" max="{{ max_daily }}" value="{{ count }}"></meter><span class="cnt">{{ count }}</span></li>{% endfor %}</ul></section>
+  <section class="card"><h2>By operation</h2>
+    {% if by_op %}<ul class="bars">{% for op in ('merge','split','extract','rotate') %}<li><span class="lbl">{{ op|capitalize }}</span><meter min="0" max="{{ jobs_total or 1 }}" value="{{ by_op.get(op, 0) }}"></meter><span class="cnt">{{ by_op.get(op, 0) }}</span></li>{% endfor %}</ul>
+    {% else %}<p class="muted">No jobs yet.</p>{% endif %}</section>
+</div>
+<section class="card"><div class="row-between"><h2>Latest activity</h2><a href="{{ url_for('admin.activity') }}">View all</a></div>
+  {% if recent %}<div class="table-wrap"><table><thead><tr><th>Time</th><th>Who</th><th>Action</th><th>Detail</th></tr></thead><tbody>
+  {% for a in recent %}<tr><td class="nowrap">{{ a.created_at|when }}</td><td>{{ a.actor or '-' }}</td><td>{{ a.action }}</td><td class="trunc">{{ a.detail }}</td></tr>{% endfor %}</tbody></table></div>
+  {% else %}<p class="muted">Nothing yet.</p>{% endif %}</section>
+{% endblock %}

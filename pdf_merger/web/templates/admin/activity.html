@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% from "_macros.html" import pager %}
+{% block title %}Activity log{% endblock %}
+{% block content %}
+<div class="row-between"><h1>Activity log</h1><a class="btn btn-ghost" href="{{ url_for('admin.activity_csv', **filters) }}">Export CSV</a></div>{% include "admin/_nav.html" %}
+<form class="filters card" method="get" role="search">
+  <div><label for="q">Search who / detail</label><input id="q" name="q" value="{{ filters.q }}" maxlength="100"></div>
+  <div><label for="action">Action</label><select id="action" name="action"><option value="">All</option>{% for a in actions %}<option value="{{ a }}" {{ 'selected' if filters.action == a }}>{{ a }}</option>{% endfor %}</select></div>
+  <div class="actions"><button class="btn btn-primary" type="submit">Apply</button> <a class="btn btn-ghost" href="{{ url_for('admin.activity') }}">Reset</a></div></form>
+<section class="card">
+  {% if pagination.items %}<div class="table-wrap"><table><thead><tr><th>Time</th><th>Who</th><th>Action</th><th>Detail</th><th>IP</th></tr></thead><tbody>
+  {% for a in pagination.items %}<tr><td class="nowrap">{{ a.created_at|when }}</td><td>{{ a.actor or '-' }}</td><td>{{ a.action }}</td><td class="trunc">{{ a.detail }}</td><td>{{ a.ip or '-' }}</td></tr>{% endfor %}</tbody></table></div>
+  {{ pager(pagination, 'admin.activity', **filters) }}
+  {% else %}<div class="empty"><p><strong>No activity matches.</strong></p></div>{% endif %}
+</section>
+{% endblock %}

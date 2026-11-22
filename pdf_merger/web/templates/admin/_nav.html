@@ -1,0 +1,5 @@
+<nav class="subnav" aria-label="Admin">
+  <a href="{{ url_for('admin.dashboard') }}" {% if request.endpoint == 'admin.dashboard' %}aria-current="page"{% endif %}>Overview</a>
+  <a href="{{ url_for('admin.users') }}" {% if request.endpoint in ('admin.users','admin.new_user') %}aria-current="page"{% endif %}>Users</a>
+  <a href="{{ url_for('admin.activity') }}" {% if request.endpoint == 'admin.activity' %}aria-current="page"{% endif %}>Activity log</a>
+</nav>

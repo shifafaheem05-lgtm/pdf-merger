@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% from "_macros.html" import csrf, badge %}
+{% block title %}Job #{{ job.id }}{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('main.jobs') }}">&larr; My jobs</a></p>
+<h1>{{ job.operation|capitalize }} #{{ job.id }} {{ badge(job.status) }}</h1>
+<section class="card">
+  {% if job.available %}
+    <p><a class="btn btn-primary" href="{{ url_for('main.download', job_id=job.id) }}">Download {{ job.output_name }}</a>
+    <span class="muted">{{ job.output_size|filesize }}{% if job.pages %} &middot; {{ job.pages }} pages{% endif %}{% if job.expires_at %} &middot; available until {{ job.expires_at|when }}{% endif %}</span></p>
+  {% elif job.status == 'failed' %}
+    <div class="flash flash-error">{{ job.error }}</div>
+  {% elif expired %}
+    <div class="flash flash-error">The result file has expired and was deleted. You can run the job again.</div>
+  {% endif %}
+  <dl class="kv">
+    <dt>Created</dt><dd>{{ job.created_at|when }}</dd>
+    <dt>Input files</dt><dd><ul>{% for n in job.input_names %}<li>{{ n }}</li>{% endfor %}</ul></dd>
+    {% for k, v in job.params.items() %}<dt>{{ k|replace('_',' ')|capitalize }}</dt><dd>{{ v if v is not iterable or v is string else v|join(', ') }}</dd>{% endfor %}
+  </dl>
+  <form method="post" action="{{ url_for('main.delete_job', job_id=job.id) }}" data-confirm="Delete this job and its result file?">{{ csrf() }}
+    <button class="btn btn-danger" type="submit">Delete job</button></form>
+</section>
+{% endblock %}

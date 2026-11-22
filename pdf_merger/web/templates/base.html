@@ -1,0 +1,35 @@
+{% from "_macros.html" import csrf %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %}{% if self.title() %} &middot; {% endif %}PDF Merger</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar">
+  <div class="wrap bar">
+    <a class="brand" href="{{ url_for('main.index') }}">PDF<span>Merger</span></a>
+    {% if current_user.is_authenticated %}
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav" data-nav-toggle>Menu</button>
+    <nav id="nav" class="nav" aria-label="Main">
+      <a href="{{ url_for('main.index') }}" {% if request.endpoint == 'main.index' %}aria-current="page"{% endif %}>Dashboard</a>
+      <a href="{{ url_for('main.jobs') }}" {% if request.endpoint in ('main.jobs','main.job_detail') %}aria-current="page"{% endif %}>My jobs</a>
+      {% if current_user.is_admin %}<a href="{{ url_for('admin.dashboard') }}" {% if request.blueprint == 'admin' %}aria-current="page"{% endif %}>Admin</a>{% endif %}
+      <a href="{{ url_for('auth.account') }}" {% if request.endpoint == 'auth.account' %}aria-current="page"{% endif %}>{{ current_user.name }}</a>
+      <form method="post" action="{{ url_for('auth.logout') }}" class="inline">{{ csrf() }}<button class="linkbtn" type="submit">Sign out</button></form>
+    </nav>
+    {% endif %}
+  </div>
+</header>
+<main id="main" class="wrap">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}<div class="flash flash-{{ category }}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</div>{% endfor %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+<footer class="wrap foot muted">PDF Merger &middot; files are deleted automatically after {{ config.RETENTION_DAYS }} days</footer>
+</body>
+</html>

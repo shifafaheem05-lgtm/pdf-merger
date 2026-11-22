@@ -1,0 +1,10 @@
+-r requirements.txt
+Flask>=3.0,<4
+Flask-SQLAlchemy>=3.1,<4
+Flask-Migrate>=4.0,<5
+Flask-Login>=0.6.3,<1
+Flask-WTF>=1.2,<2
+Flask-Limiter>=3.5,<5
+gunicorn>=22
+# Optional: PostgreSQL driver when DATABASE_URL points to Postgres
+psycopg2-binary>=2.9

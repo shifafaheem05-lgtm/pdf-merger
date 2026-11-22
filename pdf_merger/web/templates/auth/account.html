@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% from "_macros.html" import csrf %}
+{% block title %}Account{% endblock %}
+{% block content %}
+<h1>Your account</h1>
+<div class="grid2">
+  <section class="card">
+    <h2>Profile</h2>
+    <dl class="kv"><dt>Name</dt><dd>{{ current_user.name }}</dd><dt>Email</dt><dd>{{ current_user.email }}</dd>
+      <dt>Role</dt><dd>{{ current_user.role }}</dd><dt>Member since</dt><dd>{{ current_user.created_at|when }}</dd>
+      <dt>Storage used</dt><dd>{{ used|filesize }} of {{ config.USER_QUOTA_MB }} MB</dd></dl>
+  </section>
+  <section class="card">
+    <h2>Change password</h2>
+    <form method="post" novalidate>{{ csrf() }}
+      <label for="current">Current password</label><input id="current" name="current" type="password" autocomplete="current-password" required>
+      <label for="new">New password</label><input id="new" name="new" type="password" autocomplete="new-password" minlength="{{ config.PASSWORD_MIN_LENGTH }}" required>
+      <label for="confirm">Repeat new password</label><input id="confirm" name="confirm" type="password" autocomplete="new-password" required>
+      <button class="btn btn-primary" type="submit">Update password</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

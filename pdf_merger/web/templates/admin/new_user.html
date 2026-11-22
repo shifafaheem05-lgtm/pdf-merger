@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% from "_macros.html" import csrf %}
+{% block title %}Add user{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('admin.users') }}">&larr; Users</a></p><h1>Add user</h1>
+<section class="card narrow"><form method="post" novalidate>{{ csrf() }}
+  <label for="name">Name</label><input id="name" name="name" value="{{ form.name }}" maxlength="80" required autofocus>
+  <label for="email">Email</label><input id="email" name="email" type="email" value="{{ form.email }}" required>
+  <label for="role">Role</label><select id="role" name="role"><option value="user" {{ 'selected' if form.role == 'user' }}>User</option><option value="admin" {{ 'selected' if form.role == 'admin' }}>Administrator</option></select>
+  <label for="password">Initial password</label><input id="password" name="password" type="password" autocomplete="new-password" required>
+  <p class="hint">At least {{ config.PASSWORD_MIN_LENGTH }} characters. Share it securely; the user can change it under Account.</p>
+  <button class="btn btn-primary" type="submit">Create user</button></form></section>
+{% endblock %}

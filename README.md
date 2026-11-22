@@ -15,7 +15,8 @@ A command-line toolkit to **merge, split, extract and rotate PDF files**, writte
 - **Encrypted PDFs** supported; clear errors for wrong passwords, missing files and corrupt PDFs. Passwords can be typed hidden (`--ask-password`) or read from the `PDF_MERGER_PASSWORD` variable, so they stay out of shell history.
 - **Atomic writes** – output is written to a temp file and renamed, so a failure never leaves a half-written PDF.
 - **`--max-pages N`** safety limit on how large an output may get.
-- **34 automated tests.**
+- **114 automated tests** (library, CLI and web app).
+- **Web app** (optional): accounts, roles, job history, admin area, activity log – see [Web app](#web-app).
 
 ## Tech Stack
 
@@ -82,6 +83,44 @@ merge(["a.pdf", "b.pdf"], "merged.pdf")
 extract("merged.pdf", "first_two.pdf", "1-2")
 ```
 
+## Web app
+
+A multi-user web version built on the same library (Flask, SQLAlchemy, server-rendered pages – no JavaScript required except for reordering files).
+
+**Features:** sign-up/sign-in, administrator and user roles, merge/split/extract/rotate with downloads, per-user job history (search, filter, sort, pagination, CSV export), automatic expiry of results, storage quota, admin overview (users, jobs, storage, 7-day chart), user management (add, disable, promote, unlock), searchable activity log with CSV export.
+
+### Run locally
+
+```bash
+pip install -r requirements-web.txt
+export FLASK_APP=wsgi:app            # Windows: set FLASK_APP=wsgi:app
+flask db upgrade -d migrations       # creates instance/app.db
+flask create-admin                   # prompts for email, name, password
+flask run                            # http://127.0.0.1:5000  (development mode)
+```
+
+### Deploy (Docker + HTTPS reverse proxy)
+
+1. `cp .env.example .env`, then set `SECRET_KEY` (`python -c "import secrets;print(secrets.token_hex(32))"`). Keep `COOKIE_SECURE=true`, set `PROXY_HOPS=1`.
+2. `docker compose up -d --build` – migrations run automatically on start; data lives in the `pdfdata` volume.
+3. `docker compose exec web flask create-admin` to create the first administrator.
+4. Put nginx or Caddy in front for HTTPS (proxy to `127.0.0.1:8000`, allow request bodies of at least `MAX_UPLOAD_MB`). The app refuses to start in production without a strong `SECRET_KEY`.
+5. Run `flask purge-expired` daily (cron / scheduler) to delete expired result files. Back up the volume (database + `storage/`).
+6. Health check: `GET /healthz`. Scale beyond one machine: use PostgreSQL (`DATABASE_URL`), shared storage for `STORAGE_DIR`, and Redis for `RATELIMIT_STORAGE_URI`.
+
+Without Docker: `gunicorn wsgi:app -b 127.0.0.1:8000 --workers 2 --timeout 120` with the same environment variables (see `.env.example`), after `flask db upgrade -d migrations`.
+
+Admin CLI: `flask create-admin`, `flask set-password --email ...`, `flask purge-expired`.
+
+### Web tests
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest tests -q --cov=pdf_merger
+```
+
+Details, security notes and limitations: [docs/REPORT.md](docs/REPORT.md).
+
 ## Run the tests
 
 ```bash
@@ -94,8 +133,11 @@ python -m unittest discover -s tests -t .
 pdf_merger/
 ├── core.py       page-range parser and all PDF operations
 ├── cli.py        command-line interface
-└── __main__.py   enables: python -m pdf_merger
-tests/            unit tests (PDFs are generated on the fly)
+├── __main__.py   enables: python -m pdf_merger
+└── web/          Flask app: config, models, auth, main (jobs), admin, services, security, templates/, static/
+migrations/       Alembic database migrations
+tests/            library + CLI tests; tests/web/ for the web app
+wsgi.py, Dockerfile, docker-compose.yml, .env.example
 ```
 
 ## How It Works
@@ -110,7 +152,7 @@ Merging keeps pages as they are – it does not compress files or merge form fie
 
 ## Future Improvements
 
-A simple drag-and-drop desktop or web interface, page-number stamping, and PDF compression.
+Page-number stamping, PDF compression, background job queue for very large files, e-mail based password reset.
 
 ## Author
 

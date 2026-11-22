@@ -1,0 +1,38 @@
+{% extends "base.html" %}{% from "_macros.html" import csrf %}
+{% block title %}{{ meta.label }}{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('main.index') }}">&larr; Dashboard</a></p>
+<h1>{{ meta.label }}</h1>
+<p class="muted">{{ meta.help }}</p>
+<section class="card narrow-lg">
+  <form method="post" enctype="multipart/form-data" data-upload-form data-multi="{{ 'true' if meta.multi else 'false' }}" data-max-files="{{ config.MAX_FILES_PER_JOB }}" data-max-bytes="{{ config.MAX_CONTENT_LENGTH }}">
+    {{ csrf() }}
+    <label for="files">{{ 'PDF files (at least two)' if meta.multi else 'PDF file' }}</label>
+    <input id="files" name="files" type="file" accept="application/pdf,.pdf" {{ 'multiple' if meta.multi }} required>
+    {% if meta.multi %}
+    <ol id="file-list" class="file-list" aria-live="polite" hidden></ol>
+    <p class="hint">Files are merged in the order listed. Use the arrows to reorder. Optional page range per file, e.g. 1-3,7.</p>
+    <label class="check"><input type="checkbox" name="bookmarks" {{ 'checked' if (not form) or form.get('bookmarks') else '' }}> Add a bookmark for each file</label>
+    {% elif op == 'split' %}
+    <label for="every">Pages per part</label>
+    <input id="every" name="every" type="number" min="1" max="1000" value="{{ form.get('every', 1) }}" required>
+    {% elif op == 'extract' %}
+    <label for="pages">Pages to keep</label>
+    <input id="pages" name="pages" value="{{ form.get('pages', '') }}" placeholder="1-3,7,10-" maxlength="200" required>
+    <p class="hint">Examples: <code>5</code>, <code>2-4</code>, <code>7-</code> (7 to the end), <code>3,1</code> (page 3, then page 1).</p>
+    {% elif op == 'rotate' %}
+    <label for="degrees">Rotate clockwise by</label>
+    <select id="degrees" name="degrees">{% for d in (90, 180, 270) %}<option value="{{ d }}" {{ 'selected' if form.get('degrees') == d|string }}>{{ d }}&deg;</option>{% endfor %}</select>
+    <label for="pages">Pages (leave empty for all)</label>
+    <input id="pages" name="pages" value="{{ form.get('pages', '') }}" placeholder="all" maxlength="200">
+    {% endif %}
+    <details><summary>Password-protected file?</summary>
+      <label for="password">Password to open the file</label>
+      <input id="password" name="password" type="password" autocomplete="off" maxlength="256">
+      <p class="hint">Used only for this job and never stored. Results are <strong>not</strong> password protected.</p>
+    </details>
+    <button class="btn btn-primary" type="submit" data-busy-text="Processing&hellip;">{{ meta.label }}</button>
+    <p class="hint">Up to {{ config.MAX_CONTENT_LENGTH // (1024*1024) }} MB per upload.</p>
+  </form>
+</section>
+{% endblock %}

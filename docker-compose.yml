@@ -1,0 +1,9 @@
+services:
+  web:
+    build: .
+    env_file: .env
+    ports: ["127.0.0.1:8000:8000"]   # put nginx/Caddy (HTTPS) in front
+    volumes: ["pdfdata:/data"]
+    restart: unless-stopped
+volumes:
+  pdfdata:
