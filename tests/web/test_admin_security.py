@@ -97,7 +97,8 @@ def test_csrf_enforced(tmp_path):
         add_user()
         c = app.test_client()
         r = c.post("/login", data={"email": "alice@example.com", "password": PASSWORD})
-        assert r.status_code == 400 and b"expired" in r.data
+        assert r.status_code == 302 and r.headers["Location"].endswith("/login")  # expired form -> back to sign-in
+        assert b"session expired" in c.get("/login").data
         import re
         token = re.search(r'name="csrf_token" value="([^"]+)"', c.get("/login").get_data(as_text=True)).group(1)
         r = c.post("/login", data={"email": "alice@example.com", "password": PASSWORD, "csrf_token": token})
@@ -112,7 +113,7 @@ def test_security_headers_and_cookie_flags(client, alice):
     csp = r.headers["Content-Security-Policy"]
     assert "script-src 'self'" in csp and "unsafe-inline" not in csp and "frame-ancestors 'none'" in csp
     assert r.headers["X-Content-Type-Options"] == "nosniff" and r.headers["X-Frame-Options"] == "DENY"
-    assert r.headers["Cache-Control"] == "no-store"
+    assert r.headers["Cache-Control"] == "private, no-store"
     cookie = login(client).headers.get("Set-Cookie", "")
     assert "HttpOnly" in cookie and "SameSite=Lax" in cookie
 

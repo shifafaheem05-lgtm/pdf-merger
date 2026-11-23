@@ -10,13 +10,13 @@
 </section>
 <div class="grid2">
   <section class="card"><h2>Jobs, last 7 days</h2>
-    <ul class="bars">{% for label, count in daily %}<li><span class="lbl">{{ label }}</span><meter min="0" max="{{ max_daily }}" value="{{ count }}"></meter><span class="cnt">{{ count }}</span></li>{% endfor %}</ul></section>
+    <ul class="bars">{% for label, count in daily %}<li><span class="lbl">{{ label }}</span><meter aria-label="{{ label }}: {{ count }} jobs" min="0" max="{{ max_daily }}" value="{{ count }}"></meter><span class="cnt">{{ count }}</span></li>{% endfor %}</ul></section>
   <section class="card"><h2>By operation</h2>
-    {% if by_op %}<ul class="bars">{% for op in ('merge','split','extract','rotate') %}<li><span class="lbl">{{ op|capitalize }}</span><meter min="0" max="{{ jobs_total or 1 }}" value="{{ by_op.get(op, 0) }}"></meter><span class="cnt">{{ by_op.get(op, 0) }}</span></li>{% endfor %}</ul>
+    {% if by_op %}<ul class="bars">{% for op in ('merge','split','extract','rotate') %}<li><span class="lbl">{{ op|capitalize }}</span><meter aria-label="{{ op }}: {{ by_op.get(op, 0) }} jobs" min="0" max="{{ jobs_total or 1 }}" value="{{ by_op.get(op, 0) }}"></meter><span class="cnt">{{ by_op.get(op, 0) }}</span></li>{% endfor %}</ul>
     {% else %}<p class="muted">No jobs yet.</p>{% endif %}</section>
 </div>
 <section class="card"><div class="row-between"><h2>Latest activity</h2><a href="{{ url_for('admin.activity') }}">View all</a></div>
-  {% if recent %}<div class="table-wrap"><table><thead><tr><th>Time</th><th>Who</th><th>Action</th><th>Detail</th></tr></thead><tbody>
-  {% for a in recent %}<tr><td class="nowrap">{{ a.created_at|when }}</td><td>{{ a.actor or '-' }}</td><td>{{ a.action }}</td><td class="trunc">{{ a.detail }}</td></tr>{% endfor %}</tbody></table></div>
+  {% if recent %}<div class="table-wrap"><table class="stack"><thead><tr><th>Time</th><th>Who</th><th>Action</th><th>Detail</th></tr></thead><tbody>
+  {% for a in recent %}<tr><td data-label="Time" class="nowrap">{{ a.created_at|when }}</td><td data-label="Who">{{ a.actor or '-' }}</td><td data-label="Action">{{ a.action }}</td><td data-label="Detail" class="trunc">{{ a.detail }}</td></tr>{% endfor %}</tbody></table></div>
   {% else %}<p class="muted">Nothing yet.</p>{% endif %}</section>
 {% endblock %}

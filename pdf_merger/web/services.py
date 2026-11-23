@@ -2,10 +2,13 @@
 from __future__ import annotations
 
 import logging
+import os
 import re
+import shutil
 import tempfile
 import uuid
 import zipfile
+from datetime import timedelta
 from pathlib import Path
 
 from flask import current_app
@@ -17,7 +20,8 @@ from .. import core
 from ..core import MergeInput, PdfToolError
 from .audit import log_activity
 from .extensions import db
-from .models import Job
+from .models import Job, utcnow
+from .security import clean_text, has_control_chars
 
 log = logging.getLogger(__name__)
 
@@ -75,14 +79,25 @@ def remove_result(job: Job) -> None:
     job.output_size = 0
 
 
-def purge_expired() -> int:
-    """Delete result files of expired jobs (history rows stay). Returns the number purged."""
-    from .models import utcnow
-    jobs = db.session.scalars(db.select(Job).where(Job.stored_name.is_not(None), Job.expires_at < utcnow())).all()
+def purge_expired(user_id: int | None = None) -> int:
+    """Delete result files of expired jobs (history rows stay). Returns the number purged.
+
+    Called by `flask purge-expired` (all users) and before every new job (that user only), so
+    retention and quotas hold even if the scheduled clean-up is not set up.
+    """
+    stmt = db.select(Job).where(Job.stored_name.is_not(None), Job.expires_at < utcnow())
+    if user_id is not None:
+        stmt = stmt.where(Job.user_id == user_id)
+    jobs = db.session.scalars(stmt).all()
     for job in jobs:
         remove_result(job)
-    log_activity("purge", f"{len(jobs)} expired result(s) removed", actor="system")
-    db.session.commit()
+    if user_id is None:
+        from .models import ActivityLog
+        cutoff = utcnow() - timedelta(days=current_app.config["ACTIVITY_RETENTION_DAYS"])
+        old = db.session.execute(db.delete(ActivityLog).where(ActivityLog.created_at < cutoff)).rowcount
+        log_activity("purge", f"{len(jobs)} expired result(s) and {old} old log entries removed", actor="system")
+    if jobs or user_id is None:
+        db.session.commit()
     return len(jobs)
 
 
@@ -104,7 +119,10 @@ def _int_field(form, name: str, low: int, high: int, label: str) -> int:
 
 
 def _pages_field(form, name: str, required: bool) -> str:
-    value = (form.get(name) or "").strip()
+    raw = form.get(name) or ""
+    if has_control_chars(raw):
+        raise FormError("The page list contains characters that are not allowed.")
+    value = raw.strip()
     if required and not value:
         raise FormError("Please enter the pages to use, e.g. 1-3,7.")
     if len(value) > 200:
@@ -133,10 +151,12 @@ def process(user, op: str, uploads, form) -> Job:
             raise FormError(f"'{secure_filename(f.filename) or 'file'}' is not a PDF file.")
 
     password = (form.get("password") or "")[:256] or None
+    if password and has_control_chars(password):
+        raise FormError("The PDF password contains characters that are not allowed.")
     params: dict = {}
     ranges: list = []
     if op == "merge":
-        ranges = [r.strip() for r in form.getlist("ranges")]
+        ranges = [clean_text(r, 200) for r in form.getlist("ranges")]
         if ranges and len(ranges) != len(files):
             raise FormError("Page ranges do not match the chosen files.")
         params = {"bookmarks": form.get("bookmarks") == "on", "ranges": [r or "all" for r in ranges] or None}
@@ -149,6 +169,7 @@ def process(user, op: str, uploads, form) -> Job:
         if params["degrees"] not in (90, 180, 270):
             raise FormError("Degrees must be 90, 180 or 270.")
 
+    purge_expired(user.id)
     quota = cfg["USER_QUOTA_MB"] * 1024 * 1024
     if user_storage_used(user.id) >= quota:
         raise FormError("Your storage quota is full. Delete some old results first.")
@@ -196,7 +217,9 @@ def process(user, op: str, uploads, form) -> Job:
             stored = f"{uuid.uuid4().hex}{result.suffix}"
             dest = user_dir(user.id)
             dest.mkdir(parents=True, exist_ok=True)
-            (dest / stored).write_bytes(result.read_bytes())
+            part = dest / (stored + ".part")
+            shutil.copyfile(result, part)          # copy under a temporary name ...
+            os.replace(part, dest / stored)        # ... then rename: never a half-written result
             job.stored_name, job.output_size = stored, size
         except PdfToolError as exc:
             job.status, job.error, job.output_name = "failed", str(exc)[:500], None
@@ -205,8 +228,14 @@ def process(user, op: str, uploads, form) -> Job:
             job.status, job.output_name = "failed", None
             job.error = "The file could not be processed (it may be damaged or use unsupported features)."
 
-    db.session.add(job)
-    db.session.flush()
-    log_activity("job_" + job.status, f"{op} #{job.id}: {', '.join(names)[:200]}", user=user)
-    db.session.commit()
+    try:
+        db.session.add(job)
+        db.session.flush()
+        log_activity("job_" + job.status, f"{op} #{job.id}: {', '.join(names)[:200]}", user=user)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        if job.stored_name:  # do not leave an orphaned file behind if the database write failed
+            (user_dir(user.id) / job.stored_name).unlink(missing_ok=True)
+        raise
     return job

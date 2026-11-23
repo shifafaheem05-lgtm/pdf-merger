@@ -16,3 +16,4 @@ instance/
 *.db
 .coverage
 *.egg-info/
+.ruff_cache/

@@ -80,8 +80,12 @@ class Job(db.Model):
     user = db.relationship("User", back_populates="jobs")
 
     @property
+    def expired(self) -> bool:
+        return bool(self.expires_at and self.expires_at <= utcnow())
+
+    @property
     def available(self) -> bool:
-        return self.status == "done" and bool(self.stored_name)
+        return self.status == "done" and bool(self.stored_name) and not self.expired
 
     @staticmethod
     def expiry(days: int) -> datetime:

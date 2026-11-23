@@ -1,5 +1,7 @@
 # Project report
 
+A later production-readiness audit is in [AUDIT.md](AUDIT.md).
+
 ## 1. Starting point
 A Python CLI/library (~200 lines) built on pypdf with 26 tests. Its git history already held a round of fixes (atomic writes, `.PDF` folders, directory outputs, split pre-checks, owner-locked PDFs); this work builds on that commit. No web interface, accounts or database existed.
 
@@ -37,7 +39,7 @@ Tables: `users`, `jobs`, `activity_logs` (migration `810757cb6b1b_initial_schema
 |---|---|
 | Library + CLI (`tests/test_core.py`) | 34 passed |
 | Web app (`tests/web`) | 80 passed |
-| **Total** | **114 passed, 0 failed; line coverage 94%** |
+| **Total** | **131 passed (see docs/AUDIT.md for the later audit, which also ran PostgreSQL)** |
 Covered: registration/validation, login, lockout, rate limit, open-redirect, disabled users, change password, authorization (cross-user isolation, 403 for admin pages), CSRF, security headers, no inline scripts/styles, all four operations, encrypted PDFs, invalid/corrupt/oversized uploads, quotas, expiry, path-traversal and tampered DB values, XSS in file names, pagination/search/filter/sort, CSV injection, admin actions and last-admin protection, CLI commands, production configuration checks, migrations.
 Browser run (Chromium via Playwright, gunicorn with 2 workers on a migrated DB): register → login → reorder files → merge with page range → download and inspect PDF (4 pages) → invalid upload message → failed-job path → filter → delete with confirm → admin pages; desktop 1280px, phone 375px (no horizontal scroll, menu works) and dark mode screenshots reviewed; no CSP violations or script errors (only the expected 400/403 responses).
 **Not tested:** the Docker image build (no Docker daemon in my sandbox; the entrypoint script and gunicorn start were run directly), PostgreSQL, Redis rate-limit storage, load/performance testing, Safari/Firefox, screen-reader testing.

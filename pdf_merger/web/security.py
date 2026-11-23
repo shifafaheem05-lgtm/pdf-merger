@@ -10,7 +10,17 @@ _COMMON = {
     "password", "password1", "passw0rd", "qwerty123", "letmein123", "welcome123", "admin12345",
     "1234567890", "iloveyou12", "changeme123", "pdfmerger1",
 }
-EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,189}\.[^@\s.]{2,}$")
+EMAIL_RE = re.compile(r"^[^@\s\x00-\x1f\x7f]{1,64}@[^@\s\x00-\x1f\x7f]{1,189}\.[^@\s.\x00-\x1f\x7f]{2,}$")
+_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")  # all control characters except tab and newline
+
+
+def has_control_chars(value: str) -> bool:
+    return bool(value and _CONTROL.search(value))
+
+
+def clean_text(value, maxlen: int = 200) -> str:
+    """Trim, drop control characters (PostgreSQL rejects NUL bytes) and cap the length."""
+    return _CONTROL.sub("", (value or "")).strip()[:maxlen]
 
 
 def normalize_email(raw: str) -> str:
@@ -28,6 +38,8 @@ def password_problem(password: str, email: str = "", name: str = "") -> str | No
         return f"Password must be at least {minimum} characters long."
     if len(password) > 128:
         return "Password must be at most 128 characters long."
+    if has_control_chars(password):
+        return "Password contains characters that are not allowed."
     if password.isdigit() or password.isalpha():
         return "Password must mix letters with digits or symbols."
     low = password.lower()
@@ -61,7 +73,7 @@ def add_security_headers(response):
     response.headers.setdefault("Referrer-Policy", "same-origin")
     response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
     if request.endpoint and request.endpoint != "static":
-        response.headers.setdefault("Cache-Control", "no-store")  # pages hold private data
+        response.headers["Cache-Control"] = "private, no-store"  # pages and downloads hold private data
     if current_app.config["HSTS_ENABLED"]:
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     return response

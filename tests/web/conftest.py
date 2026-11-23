@@ -1,4 +1,5 @@
 import io
+import os
 
 import pytest
 from pypdf import PdfReader, PdfWriter
@@ -29,7 +30,8 @@ def widths_of(data: bytes):
 def app(tmp_path):
     app = create_app({
         "TESTING": True, "SECRET_KEY": "test-secret-key-" + "x" * 32,
-        "SQLALCHEMY_DATABASE_URI": f"sqlite:///{tmp_path / 'test.db'}",
+        # Set TEST_DATABASE_URL=postgresql://... to run the whole suite against PostgreSQL.
+        "SQLALCHEMY_DATABASE_URI": os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{tmp_path / 'test.db'}",
         "STORAGE_DIR": str(tmp_path / "storage"),
         "WTF_CSRF_ENABLED": False, "RATELIMIT_ENABLED": False,
         "PAGE_SIZE": 3, "SESSION_COOKIE_SECURE": False,

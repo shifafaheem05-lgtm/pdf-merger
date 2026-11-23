@@ -20,8 +20,12 @@ def _int(name: str, default: int) -> int:
 def build_config(env_name: str) -> dict:
     production = env_name == "production"
     uri = os.environ.get("DATABASE_URL")
-    if uri and uri.startswith("postgres://"):  # old-style URL used by some hosts
-        uri = "postgresql://" + uri[len("postgres://"):]
+    if uri:
+        # Hosts hand out postgres:// or postgresql://; make both use the installed psycopg 3 driver.
+        for prefix in ("postgres://", "postgresql://"):
+            if uri.startswith(prefix):
+                uri = "postgresql+psycopg://" + uri[len(prefix):]
+                break
     return {
         "APP_ENV": env_name,
         "SECRET_KEY": os.environ.get("SECRET_KEY"),
@@ -41,6 +45,7 @@ def build_config(env_name: str) -> dict:
         "MAX_PAGES_PER_JOB": _int("MAX_PAGES_PER_JOB", 2000),
         "USER_QUOTA_MB": _int("USER_QUOTA_MB", 200),
         "RETENTION_DAYS": _int("RETENTION_DAYS", 7),
+        "ACTIVITY_RETENTION_DAYS": _int("ACTIVITY_RETENTION_DAYS", 365),
         "PAGE_SIZE": _int("PAGE_SIZE", 10),
         # accounts
         "ALLOW_REGISTRATION": _bool("ALLOW_REGISTRATION", True),

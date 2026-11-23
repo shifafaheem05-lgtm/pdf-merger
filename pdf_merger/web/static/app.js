@@ -69,12 +69,20 @@
 
   if (multi && list && window.DataTransfer) {
     input.addEventListener("change", function () {
+      var skipped = 0;
       Array.prototype.forEach.call(input.files, function (f) {
-        if (files.length < maxFiles) { files.push({ file: f, range: "" }); }
+        if (files.length < maxFiles) { files.push({ file: f, range: "" }); } else { skipped++; }
       });
+      if (skipped) { window.alert("At most " + maxFiles + " files can be merged at once. " + skipped + " file(s) were not added."); }
       syncInput(); render();
     });
   }
+
+  // Going "Back" to this page (browser cache) must not leave the button stuck on "Processing..."
+  window.addEventListener("pageshow", function () {
+    var b = form.querySelector("button[type=submit]");
+    if (b && b.disabled) { b.disabled = false; b.textContent = b.getAttribute("data-label") || b.textContent; }
+  });
 
   form.addEventListener("submit", function (e) {
     var total = 0;
@@ -85,6 +93,6 @@
       return;
     }
     var btn = form.querySelector("button[type=submit]");
-    if (btn) { btn.disabled = true; btn.textContent = btn.getAttribute("data-busy-text") || "Working…"; }
+    if (btn) { btn.setAttribute("data-label", btn.textContent); btn.disabled = true; btn.textContent = btn.getAttribute("data-busy-text") || "Working…"; }
   });
 })();

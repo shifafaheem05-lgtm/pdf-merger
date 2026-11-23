@@ -1,0 +1,3 @@
+-r requirements-web.txt
+# PostgreSQL driver (psycopg 3). Needed only when DATABASE_URL points to PostgreSQL.
+psycopg[binary]>=3.1

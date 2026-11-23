@@ -1,8 +1,6 @@
 """Flask CLI commands: flask create-admin | set-password | purge-expired"""
 from __future__ import annotations
 
-import os
-
 import click
 from flask import Flask
 

@@ -10,7 +10,7 @@ import sys
 from . import __version__, core
 from .core import PdfToolError
 
-PASSWORD_ENV = "PDF_MERGER_PASSWORD"
+PASSWORD_ENV = "PDF_MERGER_PASSWORD"  # noqa: S105 (name of a variable, not a secret)
 
 
 def _password_options(p: argparse.ArgumentParser) -> None:

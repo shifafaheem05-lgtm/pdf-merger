@@ -11,15 +11,15 @@
   <div class="card stat"><span class="num">{{ total }}</span><span class="muted">jobs run</span></div>
   <div class="card stat"><span class="num">{{ done }}</span><span class="muted">completed</span></div>
   <div class="card stat"><span class="num">{{ pages }}</span><span class="muted">pages produced</span></div>
-  <div class="card stat"><span class="muted">Storage</span><meter min="0" max="{{ quota }}" value="{{ used }}" low="{{ quota * 0.7 }}" high="{{ quota * 0.9 }}" optimum="0"></meter><span class="muted">{{ used|filesize }} of {{ quota|filesize }}</span></div>
+  <div class="card stat"><span class="muted">Storage</span><meter aria-label="Storage used" min="0" max="{{ quota }}" value="{{ used }}" low="{{ quota * 0.7 }}" high="{{ quota * 0.9 }}" optimum="0"></meter><span class="muted">{{ used|filesize }} of {{ quota|filesize }}</span></div>
 </section>
 <section class="card">
   <div class="row-between"><h2>Recent jobs</h2><a href="{{ url_for('main.jobs') }}">View all</a></div>
   {% if recent %}
-  <div class="table-wrap"><table>
-    <thead><tr><th>When</th><th>Operation</th><th>Files</th><th>Status</th><th></th></tr></thead>
+  <div class="table-wrap"><table class="stack">
+    <thead><tr><th>When</th><th>Operation</th><th>Files</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>{% for j in recent %}
-      <tr><td>{{ j.created_at|when }}</td><td>{{ j.operation|capitalize }}</td><td class="trunc">{{ j.input_names|join(', ') }}</td><td>{{ badge(j.status) }}</td><td><a href="{{ url_for('main.job_detail', job_id=j.id) }}">Open</a></td></tr>
+      <tr><td data-label="When">{{ j.created_at|when }}</td><td data-label="Operation">{{ j.operation|capitalize }}</td><td data-label="Files" class="trunc" title="{{ j.input_names|join(', ') }}">{{ j.input_names|join(', ') }}</td><td data-label="Status">{{ badge(j.status) }}</td><td data-label=""><a href="{{ url_for('main.job_detail', job_id=j.id) }}">Open</a></td></tr>
     {% endfor %}</tbody></table></div>
   {% else %}
   <div class="empty"><p><strong>No jobs yet.</strong></p><p class="muted">Pick a tool above to merge, split, extract or rotate your first PDF.</p></div>

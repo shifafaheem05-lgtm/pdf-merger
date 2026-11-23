@@ -60,3 +60,18 @@ th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);verti
   .nav a,.linkbtn{display:block;width:100%;text-align:left;min-height:44px}
   h1{font-size:1.4rem}.kv{grid-template-columns:1fr}.trunc{max-width:160px}
 }
+.flash-info{background:var(--accent-soft);color:var(--text);border-color:var(--accent)}
+@media (max-width:720px){
+  /* tables become stacked cards so that no action link hides behind a horizontal scroll */
+  table.stack thead{position:absolute;left:-9999px}
+  table.stack,table.stack tbody,table.stack tr,table.stack td{display:block;width:100%}
+  table.stack tr{border:1px solid var(--line);border-radius:10px;padding:6px 12px;margin-bottom:12px}
+  table.stack td{border:0;padding:5px 0;display:flex;justify-content:space-between;gap:12px;text-align:right}
+  table.stack td::before{content:attr(data-label);color:var(--muted);font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;text-align:left;flex:none}
+  table.stack td[data-label=""]::before{display:none}
+  table.stack td[data-label=""]{justify-content:flex-start}
+  table.stack .trunc{max-width:none;white-space:normal;overflow-wrap:anywhere}
+  .actions-cell{justify-content:flex-start!important}
+}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.who{display:flex;flex-direction:column}@media (max-width:720px){.who{align-items:flex-end;overflow-wrap:anywhere}}

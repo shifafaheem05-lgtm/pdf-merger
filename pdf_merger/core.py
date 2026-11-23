@@ -81,7 +81,7 @@ def open_pdf(path, password: Optional[str] = None, writes_output: bool = True) -
         raise PdfToolError(f"not a PDF file: {path}")
     try:
         reader = PdfReader(str(path))
-        if reader.is_encrypted:
+        if reader.is_encrypted:  # noqa: SIM102 (kept nested: the comments explain each step)
             # Many PDFs are "owner locked" only: they open with an empty user password.
             # Try the given password, or an empty one, before asking the user for it.
             if reader.decrypt(password or "") == 0:
@@ -180,7 +180,7 @@ def merge(inputs: Sequence, output, bookmarks: bool = True, overwrite: bool = Fa
         for i in indexes:
             writer.add_page(reader.pages[i])
         if bookmarks:
-            writer.add_outline_item(m.title or m.path.stem, first_page)
+            writer.add_outline_item(title=m.title or m.path.stem, page_number=first_page)
     _save(writer, output)
     return {"files": len(parsed), "pages": len(writer.pages)}
 

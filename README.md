@@ -15,7 +15,7 @@ A command-line toolkit to **merge, split, extract and rotate PDF files**, writte
 - **Encrypted PDFs** supported; clear errors for wrong passwords, missing files and corrupt PDFs. Passwords can be typed hidden (`--ask-password`) or read from the `PDF_MERGER_PASSWORD` variable, so they stay out of shell history.
 - **Atomic writes** – output is written to a temp file and renamed, so a failure never leaves a half-written PDF.
 - **`--max-pages N`** safety limit on how large an output may get.
-- **114 automated tests** (library, CLI and web app).
+- **131 automated tests** (library, CLI and web app).
 - **Web app** (optional): accounts, roles, job history, admin area, activity log – see [Web app](#web-app).
 
 ## Tech Stack
@@ -92,7 +92,7 @@ A multi-user web version built on the same library (Flask, SQLAlchemy, server-re
 ### Run locally
 
 ```bash
-pip install -r requirements-web.txt
+pip install -r requirements-web.txt      # exact tested versions: add  -c constraints.txt
 export FLASK_APP=wsgi:app            # Windows: set FLASK_APP=wsgi:app
 flask db upgrade -d migrations       # creates instance/app.db
 flask create-admin                   # prompts for email, name, password
@@ -106,7 +106,20 @@ flask run                            # http://127.0.0.1:5000  (development mode)
 3. `docker compose exec web flask create-admin` to create the first administrator.
 4. Put nginx or Caddy in front for HTTPS (proxy to `127.0.0.1:8000`, allow request bodies of at least `MAX_UPLOAD_MB`). The app refuses to start in production without a strong `SECRET_KEY`.
 5. Run `flask purge-expired` daily (cron / scheduler) to delete expired result files. Back up the volume (database + `storage/`).
-6. Health check: `GET /healthz`. Scale beyond one machine: use PostgreSQL (`DATABASE_URL`), shared storage for `STORAGE_DIR`, and Redis for `RATELIMIT_STORAGE_URI`.
+6. Reverse proxy settings that matter (nginx example):
+   ```nginx
+   location / {
+       client_max_body_size 55m;                 # a little above MAX_UPLOAD_MB
+       proxy_pass http://127.0.0.1:8000;
+       proxy_set_header Host $host;              # CSRF checks compare the Referer with this host
+       proxy_set_header X-Forwarded-For $remote_addr;
+       proxy_set_header X-Forwarded-Proto $scheme;
+       proxy_read_timeout 130s;                  # gunicorn --timeout is 120 s
+   }
+   ```
+   If forms fail with "session expired" in a loop, the proxy is not passing `Host`/`X-Forwarded-Proto`; the exact reason is logged as `CSRF check failed`.
+7. Rate limits are per worker unless `RATELIMIT_STORAGE_URI` points to Redis (the app warns about this at start-up). Account lock-out after repeated failed logins is stored in the database and always applies.
+8. Health check: `GET /healthz`. Scale beyond one machine: use PostgreSQL (`pip install -r requirements-postgres.txt`, or build with `--build-arg WITH_POSTGRES=1`; `DATABASE_URL=postgresql://user:pass@host/db`), shared storage for `STORAGE_DIR`, and Redis for `RATELIMIT_STORAGE_URI`.
 
 Without Docker: `gunicorn wsgi:app -b 127.0.0.1:8000 --workers 2 --timeout 120` with the same environment variables (see `.env.example`), after `flask db upgrade -d migrations`.
 

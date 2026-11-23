@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+from datetime import timedelta
+
 from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required, login_user, logout_user
-from werkzeug.security import generate_password_hash
+from sqlalchemy.exc import IntegrityError
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from .audit import log_activity
 from .extensions import db, limiter
 from .models import User, utcnow
-from .security import is_safe_next, normalize_email, password_problem, valid_email
+from .security import has_control_chars, is_safe_next, normalize_email, password_problem, valid_email
 from flask_limiter.util import get_remote_address
 
 bp = Blueprint("auth", __name__)
@@ -30,11 +33,12 @@ def login():
     if request.method == "POST":
         email = normalize_email(request.form.get("email"))
         password = request.form.get("password") or ""
+        if has_control_chars(email):
+            email = ""
         user = db.session.scalar(db.select(User).where(User.email == email)) if email else None
         cfg = current_app.config
 
         if user is None:
-            from werkzeug.security import check_password_hash
             check_password_hash(_DUMMY_HASH, password)  # equalise timing
             log_activity("login_failed", "unknown account", actor=email[:254])
             db.session.commit()
@@ -46,7 +50,6 @@ def login():
         elif not user.check_password(password):
             user.failed_logins += 1
             if user.failed_logins >= cfg["LOGIN_MAX_ATTEMPTS"]:
-                from datetime import timedelta
                 user.locked_until = utcnow() + timedelta(minutes=cfg["LOCKOUT_MINUTES"])
                 user.failed_logins = 0
                 log_activity("account_locked", f"too many failed logins ({cfg['LOCKOUT_MINUTES']} min)", user=user)
@@ -80,8 +83,8 @@ def register():
         name = " ".join((request.form.get("name") or "").split())
         password = request.form.get("password") or ""
         error = None
-        if not name or len(name) > 80:
-            error = "Please enter your name (up to 80 characters)."
+        if not name or len(name) > 80 or has_control_chars(name):
+            error = "Please enter your name (up to 80 characters, no control characters)."
         elif not valid_email(email):
             error = "Please enter a valid email address."
         elif password != request.form.get("confirm"):
@@ -96,7 +99,12 @@ def register():
         user = User(email=email, name=name, role="user")
         user.set_password(password)
         db.session.add(user)
-        db.session.flush()
+        try:
+            db.session.flush()
+        except IntegrityError:  # two sign-ups with the same address at the same moment
+            db.session.rollback()
+            flash("An account with this email already exists.", "error")
+            return render_template("auth/register.html", email=email, name=name), 400
         log_activity("register", "", user=user)
         db.session.commit()
         flash("Account created. You can sign in now.", "success")
@@ -117,6 +125,7 @@ def logout():
 
 @bp.route("/account", methods=["GET", "POST"])
 @login_required
+@limiter.limit("10 per hour", methods=["POST"])
 def account():
     if request.method == "POST":
         current = request.form.get("current") or ""

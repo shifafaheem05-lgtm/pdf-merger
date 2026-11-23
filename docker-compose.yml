@@ -1,9 +1,19 @@
 services:
   web:
-    build: .
+    build:
+      context: .
+      args:
+        WITH_POSTGRES: "0"          # set to "1" when DATABASE_URL points to PostgreSQL
     env_file: .env
     ports: ["127.0.0.1:8000:8000"]   # put nginx/Caddy (HTTPS) in front
     volumes: ["pdfdata:/data"]
     restart: unless-stopped
+    # Hardening: PDFs are untrusted input, so limit what a compromised worker could do.
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    pids_limit: 200
 volumes:
   pdfdata:

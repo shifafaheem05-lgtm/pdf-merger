@@ -11,7 +11,7 @@ from sqlalchemy import func
 from .audit import log_activity
 from .extensions import db, limiter
 from .models import Job, utcnow
-from .security import csv_safe
+from .security import clean_text, csv_safe
 from .services import OPERATIONS, FormError, process, remove_result, stored_path, user_storage_used
 
 bp = Blueprint("main", __name__)
@@ -26,10 +26,10 @@ def _own_job_or_404(job_id: int) -> Job:
 
 def _jobs_query(args):
     """Search / filter / sort the current user's jobs from query-string arguments."""
-    q = (args.get("q") or "").strip()[:100]
-    op = args.get("op", "")
-    status = args.get("status", "")
-    sort = args.get("sort", "new")
+    q = clean_text(args.get("q"), 100)
+    op = clean_text(args.get("op"), 20)
+    status = clean_text(args.get("status"), 20)
+    sort = clean_text(args.get("sort"), 10) or "new"
     stmt = db.select(Job).where(Job.user_id == current_user.id)
     if q:
         stmt = stmt.where(db.or_(Job.output_name.icontains(q, autoescape=True),
@@ -71,8 +71,7 @@ def new_job(op):
             return render_template("new_job.html", op=op, meta=OPERATIONS[op], form=request.form), 400
         if job.status == "done":
             flash("Done! Your file is ready to download.", "success")
-        else:
-            flash(f"The job failed: {job.error}", "error")
+        # a failed job is explained on its own page, so it is not flashed a second time
         return redirect(url_for("main.job_detail", job_id=job.id))
     return render_template("new_job.html", op=op, meta=OPERATIONS[op], form={})
 
@@ -107,14 +106,14 @@ def export_jobs():
 @login_required
 def job_detail(job_id):
     job = _own_job_or_404(job_id)
-    return render_template("job_detail.html", job=job, expired=(job.status == "done" and not job.stored_name))
+    return render_template("job_detail.html", job=job, expired=(job.status == "done" and not job.available))
 
 
 @bp.route("/jobs/<int:job_id>/download")
 @login_required
 def download(job_id):
     job = _own_job_or_404(job_id)
-    path = stored_path(job)
+    path = stored_path(job) if job.available else None  # `available` also checks the expiry date
     if path is None:
         flash("This result is no longer available (it expired or was deleted).", "error")
         return redirect(url_for("main.job_detail", job_id=job.id))

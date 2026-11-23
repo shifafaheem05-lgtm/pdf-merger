@@ -12,7 +12,7 @@ from sqlalchemy import func
 from .audit import log_activity
 from .extensions import db
 from .models import ROLES, ActivityLog, Job, User, utcnow
-from .security import csv_safe, normalize_email, password_problem, valid_email
+from .security import clean_text, csv_safe, has_control_chars, normalize_email, password_problem, valid_email
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
 
@@ -43,9 +43,9 @@ def dashboard():
     storage = db.session.scalar(db.select(func.coalesce(func.sum(Job.output_size), 0)).where(Job.stored_name.is_not(None)))
     pages = db.session.scalar(db.select(func.coalesce(func.sum(Job.pages), 0)).where(Job.status == "done"))
     by_op = dict(db.session.execute(db.select(Job.operation, func.count(Job.id)).group_by(Job.operation)).all())
-    per_day = dict(db.session.execute(
+    per_day = {str(k)[:10]: v for k, v in db.session.execute(
         db.select(func.date(Job.created_at), func.count(Job.id)).where(Job.created_at >= week_ago.replace(hour=0, minute=0, second=0, microsecond=0))
-        .group_by(func.date(Job.created_at))).all())
+        .group_by(func.date(Job.created_at))).all()}
     days = [((now - timedelta(days=i)).date()) for i in range(6, -1, -1)]
     daily = [(d.strftime("%a %d"), int(per_day.get(d.isoformat(), 0))) for d in days]
     recent = db.session.scalars(db.select(ActivityLog).order_by(ActivityLog.id.desc()).limit(8)).all()
@@ -57,7 +57,7 @@ def dashboard():
 @bp.route("/users")
 @admin_required
 def users():
-    q = (request.args.get("q") or "").strip()[:100]
+    q = clean_text(request.args.get("q"), 100)
     stmt = db.select(User).order_by(User.created_at.desc(), User.id.desc())
     if q:
         stmt = stmt.where(db.or_(User.email.icontains(q, autoescape=True), User.name.icontains(q, autoescape=True)))
@@ -78,8 +78,8 @@ def new_user():
         password = request.form.get("password") or ""
         form = {"email": email, "name": name, "role": role}
         error = None
-        if not name or len(name) > 80:
-            error = "Please enter a name (up to 80 characters)."
+        if not name or len(name) > 80 or has_control_chars(name):
+            error = "Please enter a name (up to 80 characters, no control characters)."
         elif not valid_email(email):
             error = "Please enter a valid email address."
         elif role not in ROLES:
@@ -160,8 +160,8 @@ def unlock(user_id):
 
 
 def _activity_query(args):
-    q = (args.get("q") or "").strip()[:100]
-    action = (args.get("action") or "").strip()[:40]
+    q = clean_text(args.get("q"), 100)
+    action = clean_text(args.get("action"), 40)
     stmt = db.select(ActivityLog).order_by(ActivityLog.id.desc())
     if q:
         stmt = stmt.where(db.or_(ActivityLog.actor.icontains(q, autoescape=True), ActivityLog.detail.icontains(q, autoescape=True)))

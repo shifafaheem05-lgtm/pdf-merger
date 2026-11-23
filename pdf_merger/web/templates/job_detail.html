@@ -15,7 +15,8 @@
   <dl class="kv">
     <dt>Created</dt><dd>{{ job.created_at|when }}</dd>
     <dt>Input files</dt><dd><ul>{% for n in job.input_names %}<li>{{ n }}</li>{% endfor %}</ul></dd>
-    {% for k, v in job.params.items() %}<dt>{{ k|replace('_',' ')|capitalize }}</dt><dd>{{ v if v is not iterable or v is string else v|join(', ') }}</dd>{% endfor %}
+    {% set labels = {'every': 'Pages per part', 'degrees': 'Rotation (clockwise)', 'pages': 'Pages', 'bookmarks': 'Bookmarks', 'ranges': 'Pages used per file'} %}
+    {% for k, v in job.params.items() %}<dt>{{ labels.get(k, k|capitalize) }}</dt><dd>{% if v is sameas true %}Yes{% elif v is sameas false %}No{% elif v is string or v is number %}{{ v }}{% else %}{{ v|join(', ') }}{% endif %}</dd>{% endfor %}
   </dl>
   <form method="post" action="{{ url_for('main.delete_job', job_id=job.id) }}" data-confirm="Delete this job and its result file?">{{ csrf() }}
     <button class="btn btn-danger" type="submit">Delete job</button></form>

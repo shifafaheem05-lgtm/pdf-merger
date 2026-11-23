@@ -7,8 +7,8 @@
   <div><label for="action">Action</label><select id="action" name="action"><option value="">All</option>{% for a in actions %}<option value="{{ a }}" {{ 'selected' if filters.action == a }}>{{ a }}</option>{% endfor %}</select></div>
   <div class="actions"><button class="btn btn-primary" type="submit">Apply</button> <a class="btn btn-ghost" href="{{ url_for('admin.activity') }}">Reset</a></div></form>
 <section class="card">
-  {% if pagination.items %}<div class="table-wrap"><table><thead><tr><th>Time</th><th>Who</th><th>Action</th><th>Detail</th><th>IP</th></tr></thead><tbody>
-  {% for a in pagination.items %}<tr><td class="nowrap">{{ a.created_at|when }}</td><td>{{ a.actor or '-' }}</td><td>{{ a.action }}</td><td class="trunc">{{ a.detail }}</td><td>{{ a.ip or '-' }}</td></tr>{% endfor %}</tbody></table></div>
+  {% if pagination.items %}<div class="table-wrap"><table class="stack"><thead><tr><th>Time</th><th>Who</th><th>Action</th><th>Detail</th><th>IP</th></tr></thead><tbody>
+  {% for a in pagination.items %}<tr><td data-label="Time" class="nowrap">{{ a.created_at|when }}</td><td data-label="Who">{{ a.actor or '-' }}</td><td data-label="Action">{{ a.action }}</td><td data-label="Detail" class="trunc" title="{{ a.detail }}">{{ a.detail }}</td><td data-label="IP">{{ a.ip or '-' }}</td></tr>{% endfor %}</tbody></table></div>
   {{ pager(pagination, 'admin.activity', **filters) }}
   {% else %}<div class="empty"><p><strong>No activity matches.</strong></p></div>{% endif %}
 </section>

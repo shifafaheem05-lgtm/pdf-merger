@@ -12,11 +12,11 @@
 </form>
 <section class="card">
   {% if pagination.items %}
-  <div class="table-wrap"><table>
-    <thead><tr><th>When</th><th>Operation</th><th>Files</th><th>Pages</th><th>Size</th><th>Status</th><th></th></tr></thead>
+  <div class="table-wrap"><table class="stack">
+    <thead><tr><th>When</th><th>Operation</th><th>Files</th><th>Pages</th><th>Size</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>{% for j in pagination.items %}
-      <tr><td>{{ j.created_at|when }}</td><td>{{ j.operation|capitalize }}</td><td class="trunc">{{ j.input_names|join(', ') }}</td><td>{{ j.pages or '-' }}</td><td>{{ j.output_size|filesize if j.stored_name else '-' }}</td><td>{{ badge(j.status) }}</td>
-        <td class="nowrap"><a href="{{ url_for('main.job_detail', job_id=j.id) }}">Open</a>{% if j.available %} &middot; <a href="{{ url_for('main.download', job_id=j.id) }}">Download</a>{% endif %}</td></tr>
+      <tr><td data-label="When">{{ j.created_at|when }}</td><td data-label="Operation">{{ j.operation|capitalize }}</td><td data-label="Files" class="trunc" title="{{ j.input_names|join(', ') }}">{{ j.input_names|join(', ') }}</td><td data-label="Pages">{{ j.pages or '-' }}</td><td data-label="Size">{{ j.output_size|filesize if j.stored_name else '-' }}</td><td data-label="Status">{{ badge(j.status) }}{% if j.status == 'done' and not j.available %} <span class="muted">(expired)</span>{% endif %}</td>
+        <td data-label="" class="nowrap"><a href="{{ url_for('main.job_detail', job_id=j.id) }}">Open</a>{% if j.available %} &middot; <a href="{{ url_for('main.download', job_id=j.id) }}">Download</a>{% endif %}</td></tr>
     {% endfor %}</tbody></table></div>
   {{ pager(pagination, 'main.jobs', **filters) }}
   {% elif filters.q or filters.op or filters.status %}
