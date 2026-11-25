@@ -10,7 +10,7 @@ _COMMON = {
     "password", "password1", "passw0rd", "qwerty123", "letmein123", "welcome123", "admin12345",
     "1234567890", "iloveyou12", "changeme123", "pdfmerger1",
 }
-EMAIL_RE = re.compile(r"^[^@\s\x00-\x1f\x7f]{1,64}@[^@\s\x00-\x1f\x7f]{1,189}\.[^@\s.\x00-\x1f\x7f]{2,}$")
+EMAIL_RE = re.compile(r"^[\w.+'%-]{1,64}@(?:[\w-]+\.)+[^\W\d_][\w-]*[^\W_]$")  # letters/digits and . + ' % - only
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")  # all control characters except tab and newline
 
 
@@ -28,7 +28,10 @@ def normalize_email(raw: str) -> str:
 
 
 def valid_email(email: str) -> bool:
-    return len(email) <= 254 and bool(EMAIL_RE.match(email))
+    if len(email) > 254 or not EMAIL_RE.match(email):
+        return False
+    local = email.rsplit("@", 1)[0]
+    return not (local.startswith(".") or local.endswith(".") or ".." in local)
 
 
 def password_problem(password: str, email: str = "", name: str = "") -> str | None:

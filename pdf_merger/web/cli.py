@@ -4,6 +4,7 @@ from __future__ import annotations
 import click
 from flask import Flask
 
+from . import sessions
 from .audit import log_activity
 from .extensions import db
 from .models import User
@@ -50,6 +51,7 @@ def register(app: Flask) -> None:
             raise click.ClickException(problem)
         user.set_password(password)
         user.failed_logins, user.locked_until = 0, None
+        sessions.end_all(user.id)  # force a fresh sign-in everywhere
         log_activity("cli_set_password", user.email, user=None, actor="cli")
         db.session.commit()
         click.echo("Password updated.")

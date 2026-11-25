@@ -61,4 +61,6 @@ def build_config(env_name: str) -> dict:
         "PROXY_HOPS": _int("PROXY_HOPS", 0),
         "LOG_LEVEL": os.environ.get("LOG_LEVEL", "INFO"),
         "WTF_CSRF_TIME_LIMIT": None,  # token lives as long as the session
+        # Test connections before use: after a database restart the first request must not fail.
+        "SQLALCHEMY_ENGINE_OPTIONS": {"pool_pre_ping": True, "pool_recycle": 1800},
     }

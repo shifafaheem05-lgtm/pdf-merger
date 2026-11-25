@@ -6,9 +6,9 @@
   <form method="post" novalidate>
     {{ csrf() }}<input type="hidden" name="next" value="{{ next }}">
     <label for="email">Email</label>
-    <input id="email" name="email" type="email" autocomplete="username" required autofocus>
+    <input id="email" name="email" type="email" value="{{ email }}" autocomplete="username" required {{ 'autofocus' if not email }}>
     <label for="password">Password</label>
-    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <input id="password" name="password" type="password" autocomplete="current-password" required {{ 'autofocus' if email }}>
     <button class="btn btn-primary block" type="submit">Sign in</button>
   </form>
   {% if config.ALLOW_REGISTRATION %}<p class="muted center">New here? <a href="{{ url_for('auth.register') }}">Create an account</a></p>{% endif %}

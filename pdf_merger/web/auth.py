@@ -7,10 +7,11 @@ from flask_login import current_user, login_required, login_user, logout_user
 from sqlalchemy.exc import IntegrityError
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from . import sessions
 from .audit import log_activity
 from .extensions import db, limiter
 from .models import User, utcnow
-from .security import has_control_chars, is_safe_next, normalize_email, password_problem, valid_email
+from .security import clean_text, has_control_chars, is_safe_next, normalize_email, password_problem, valid_email
 from flask_limiter.util import get_remote_address
 
 bp = Blueprint("auth", __name__)
@@ -65,10 +66,12 @@ def login():
             session.clear()  # prevent session fixation
             login_user(user)
             session.permanent = True
+            sessions.start(user)  # server-side record: this is what lets logout really log out
             log_activity("login", "", user=user)
             db.session.commit()
             return redirect(_after_login_target())
-    return render_template("auth/login.html", next=request.args.get("next", ""))
+    return render_template("auth/login.html", next=request.args.get("next", ""),
+                           email=clean_text(request.form.get("email"), 254) if request.method == "POST" else "")
 
 
 @bp.route("/register", methods=["GET", "POST"])
@@ -116,6 +119,7 @@ def register():
 @login_required
 def logout():
     log_activity("logout", "")
+    sessions.end_current()
     db.session.commit()
     logout_user()
     session.clear()
@@ -134,10 +138,13 @@ def account():
             flash("Your current password is incorrect.", "error")
         elif new != request.form.get("confirm"):
             flash("The two new passwords do not match.", "error")
+        elif new == current:
+            flash("Your new password must be different from the current one.", "error")
         elif (problem := password_problem(new, current_user.email, current_user.name)):
             flash(problem, "error")
         else:
             current_user.set_password(new)
+            sessions.end_others(current_user.id)  # other devices must sign in again
             log_activity("password_changed", "")
             db.session.commit()
             flash("Password updated.", "success")

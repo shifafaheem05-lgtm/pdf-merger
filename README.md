@@ -94,7 +94,7 @@ A multi-user web version built on the same library (Flask, SQLAlchemy, server-re
 ```bash
 pip install -r requirements-web.txt      # exact tested versions: add  -c constraints.txt
 export FLASK_APP=wsgi:app            # Windows: set FLASK_APP=wsgi:app
-flask db upgrade -d migrations       # creates instance/app.db
+flask db upgrade -d migrations       # creates instance/app.db (run again after every update: new migrations add tables)
 flask create-admin                   # prompts for email, name, password
 flask run                            # http://127.0.0.1:5000  (development mode)
 ```
@@ -172,3 +172,7 @@ Page-number stamping, PDF compression, background job queue for very large files
 **Shifa Faheem** – [GitHub](https://github.com/shifafaheem05-lgtm) · [LinkedIn](https://www.linkedin.com/in/shifa-faheem-dev)
 
 Released under the [MIT License](LICENSE).
+
+
+## Sessions
+Signing out, changing a password, disabling a user or `flask set-password` ends the matching server-side login sessions; copied cookies stop working. See `docs/QA_REPORT.md` for the independent QA results and known limitations.

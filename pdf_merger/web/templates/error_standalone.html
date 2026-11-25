@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} &middot; PDF Merger</title>
+  <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header class="topbar"><div class="wrap bar"><a class="brand" href="/">PDF<span>Merger</span></a></div></header>
+<main class="wrap">
+  <section class="card narrow center">
+    <p class="bignum">{{ code }}</p>
+    <h1>{{ title }}</h1>
+    <p class="muted">{{ message }}</p>
+    <p><a class="btn btn-primary" href="/">Try again</a></p>
+  </section>
+</main>
+</body>
+</html>

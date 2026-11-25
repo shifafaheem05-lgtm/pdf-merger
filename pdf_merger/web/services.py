@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import tempfile
+import unicodedata
 import uuid
 import zipfile
 from datetime import timedelta
@@ -14,7 +15,6 @@ from pathlib import Path
 from flask import current_app
 from pypdf import PdfReader
 from sqlalchemy import func
-from werkzeug.utils import secure_filename
 
 from .. import core
 from ..core import MergeInput, PdfToolError
@@ -36,6 +36,45 @@ OPERATIONS = {
                "help": "Turn all or selected pages clockwise by 90, 180 or 270 degrees."},
 }
 STORED_RE = re.compile(r"^[0-9a-f]{32}\.(pdf|zip)$")
+
+
+def display_name(raw: str | None) -> str:
+    """A safe, readable version of an uploaded file name. Keeps any language and emoji; removes
+    folders, control and invisible characters (including right-to-left overrides that fake extensions)
+    and characters that are special in file systems or headers."""
+    name = unicodedata.normalize("NFKC", raw or "").replace("\\", "/").rsplit("/", 1)[-1]
+    name = "".join(ch for ch in name if unicodedata.category(ch)[0] != "C")
+    name = re.sub(r'[<>:"|?*;]', "_", name).strip(" .")
+    if len(name) > 120:  # keep the extension when shortening
+        stem, dot, ext = name.rpartition(".")
+        name = (stem[:110] + dot + ext[:8]) if dot and len(ext) <= 8 else name[:120]
+    return name or "document.pdf"
+
+
+_PAGE_HINT = " A page list looks like 1-3,7 (the first page is number 1)."
+
+
+def friendly_error(message: str, temp_names: dict[str, str]) -> str:
+    """Turn a library message into something a first-time user can act on."""
+    for temp, original in temp_names.items():
+        message = message.replace(temp, f"\u2018{original}\u2019")
+    low = message.lower()
+    if m := re.match(r"^(.*) is password protected", message):
+        text = (f"{m.group(1)} is password protected. Open \u201cPassword-protected file?\u201d under the file box, "
+                "type its password and try again.")
+    elif m := re.match(r"^wrong password for (.*)$", message):
+        text = f"That password does not open {m.group(1)}. Check it and try again."
+    elif m := re.match(r"^cannot read (.*?): ", message):
+        text = f"{m.group(1)} looks damaged or is not a valid PDF, so it could not be read."
+    elif "needs the 'cryptography' package" in low:
+        text = "This file uses a kind of protection that this server cannot open."
+    elif m := re.match(r"^too many pages: (\d+) \(limit is (\d+)\)", low):
+        text = f"The result would have {m.group(1)} pages, but the limit is {m.group(2)}. Use fewer or smaller files."
+    elif any(w in low for w in ("page numbers start", "page range", "goes backwards", "does not exist")):
+        text = message[0].upper() + message[1:].rstrip(".") + "." + _PAGE_HINT
+    else:
+        text = message[0].upper() + message[1:].rstrip(".") + "."
+    return text[:500]
 
 
 class FormError(Exception):
@@ -92,6 +131,8 @@ def purge_expired(user_id: int | None = None) -> int:
     for job in jobs:
         remove_result(job)
     if user_id is None:
+        from . import sessions
+        sessions.purge_stale()
         from .models import ActivityLog
         cutoff = utcnow() - timedelta(days=current_app.config["ACTIVITY_RETENTION_DAYS"])
         old = db.session.execute(db.delete(ActivityLog).where(ActivityLog.created_at < cutoff)).rowcount
@@ -148,7 +189,7 @@ def process(user, op: str, uploads, form) -> Job:
         raise FormError("Please choose exactly one PDF file.")
     for f in files:
         if not _looks_like_pdf(f):
-            raise FormError(f"'{secure_filename(f.filename) or 'file'}' is not a PDF file.")
+            raise FormError(f"'{display_name(f.filename)}' is not a PDF file.")
 
     password = (form.get("password") or "")[:256] or None
     if password and has_control_chars(password):
@@ -174,8 +215,8 @@ def process(user, op: str, uploads, form) -> Job:
     if user_storage_used(user.id) >= quota:
         raise FormError("Your storage quota is full. Delete some old results first.")
 
-    names = [secure_filename(f.filename) or "document.pdf" for f in files]
-    stem = Path(names[0]).stem or "document"
+    names = [display_name(f.filename) for f in files]
+    stem = (Path(names[0]).stem or "document")[:100]
     job = Job(user_id=user.id, operation=op, status="done", input_names=names,
               params={k: v for k, v in params.items() if v is not None},
               expires_at=Job.expiry(cfg["RETENTION_DAYS"]))
@@ -222,7 +263,9 @@ def process(user, op: str, uploads, form) -> Job:
             os.replace(part, dest / stored)        # ... then rename: never a half-written result
             job.stored_name, job.output_size = stored, size
         except PdfToolError as exc:
-            job.status, job.error, job.output_name = "failed", str(exc)[:500], None
+            log.info("job failed (%s): %s", op, exc)
+            temp = {f"in_{i:03d}.pdf": n for i, n in enumerate(names, 1)}
+            job.status, job.error, job.output_name = "failed", friendly_error(str(exc), temp), None
         except Exception:  # never show internals to the user, but never hide them from the logs
             log.exception("unexpected error while running %s", op)
             job.status, job.output_name = "failed", None

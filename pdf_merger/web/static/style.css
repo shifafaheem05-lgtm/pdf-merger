@@ -75,3 +75,7 @@ th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);verti
 }
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .who{display:flex;flex-direction:column}@media (max-width:720px){.who{align-items:flex-end;overflow-wrap:anywhere}}
+
+:root{color-scheme:light dark}
+h1,.kv dd,.flash{overflow-wrap:anywhere}
+.btn{max-width:100%;overflow-wrap:anywhere;white-space:normal;text-align:center}

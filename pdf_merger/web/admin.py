@@ -9,6 +9,7 @@ from flask import Blueprint, Response, abort, current_app, flash, redirect, rend
 from flask_login import current_user, login_required
 from sqlalchemy import func
 
+from . import sessions
 from .audit import log_activity
 from .extensions import db
 from .models import ROLES, ActivityLog, Job, User, utcnow
@@ -61,7 +62,7 @@ def users():
     stmt = db.select(User).order_by(User.created_at.desc(), User.id.desc())
     if q:
         stmt = stmt.where(db.or_(User.email.icontains(q, autoescape=True), User.name.icontains(q, autoescape=True)))
-    page = max(request.args.get("page", 1, type=int), 1)
+    page = min(max(request.args.get("page", 1, type=int), 1), 100000)
     pagination = db.paginate(stmt, page=page, per_page=current_app.config["PAGE_SIZE"], error_out=False)
     counts = dict(db.session.execute(db.select(Job.user_id, func.count(Job.id)).group_by(Job.user_id)).all())
     return render_template("admin/users.html", pagination=pagination, q=q, counts=counts)
@@ -108,7 +109,7 @@ def _target_user(user_id: int) -> User:
     return user
 
 
-@bp.route("/users/<int:user_id>/active", methods=["POST"])
+@bp.route("/users/<int(max=2147483647):user_id>/active", methods=["POST"])
 @admin_required
 def set_active(user_id):
     user = _target_user(user_id)
@@ -121,13 +122,15 @@ def set_active(user_id):
             flash("At least one active administrator is required.", "error")
             return redirect(url_for("admin.users"))
     user.active = make_active
+    if not make_active:
+        sessions.end_all(user.id)
     log_activity("admin_user_enabled" if make_active else "admin_user_disabled", user.email)
     db.session.commit()
     flash(f"{user.email} {'enabled' if make_active else 'disabled'}.", "success")
     return redirect(url_for("admin.users"))
 
 
-@bp.route("/users/<int:user_id>/role", methods=["POST"])
+@bp.route("/users/<int(max=2147483647):user_id>/role", methods=["POST"])
 @admin_required
 def set_role(user_id):
     user = _target_user(user_id)
@@ -148,7 +151,7 @@ def set_role(user_id):
     return redirect(url_for("admin.users"))
 
 
-@bp.route("/users/<int:user_id>/unlock", methods=["POST"])
+@bp.route("/users/<int(max=2147483647):user_id>/unlock", methods=["POST"])
 @admin_required
 def unlock(user_id):
     user = _target_user(user_id)
@@ -174,7 +177,7 @@ def _activity_query(args):
 @admin_required
 def activity():
     stmt, filters = _activity_query(request.args)
-    page = max(request.args.get("page", 1, type=int), 1)
+    page = min(max(request.args.get("page", 1, type=int), 1), 100000)
     pagination = db.paginate(stmt, page=page, per_page=25, error_out=False)
     actions = [a for (a,) in db.session.execute(db.select(ActivityLog.action).distinct().order_by(ActivityLog.action))]
     return render_template("admin/activity.html", pagination=pagination, filters=filters, actions=actions)

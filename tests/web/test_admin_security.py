@@ -1,7 +1,5 @@
-import os
 
 import pytest
-from click.testing import CliRunner
 
 from pdf_merger.web import create_app
 from pdf_merger.web.extensions import db

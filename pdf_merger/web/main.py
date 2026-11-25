@@ -68,6 +68,8 @@ def new_job(op):
             job = process(current_user, op, request.files.getlist("files"), request.form)
         except FormError as exc:
             flash(str(exc), "error")
+            if any(f.filename for f in request.files.getlist("files")):
+                flash("Browsers cannot keep a chosen file after an error, so please choose your file again.", "info")
             return render_template("new_job.html", op=op, meta=OPERATIONS[op], form=request.form), 400
         if job.status == "done":
             flash("Done! Your file is ready to download.", "success")
@@ -80,8 +82,8 @@ def new_job(op):
 @login_required
 def jobs():
     stmt, filters = _jobs_query(request.args)
-    page = request.args.get("page", 1, type=int)
-    pagination = db.paginate(stmt, page=max(page, 1), per_page=current_app.config["PAGE_SIZE"], error_out=False)
+    page = min(max(request.args.get("page", 1, type=int), 1), 100000)
+    pagination = db.paginate(stmt, page=page, per_page=current_app.config["PAGE_SIZE"], error_out=False)
     return render_template("jobs.html", pagination=pagination, filters=filters, operations=OPERATIONS)
 
 
@@ -102,14 +104,16 @@ def export_jobs():
                     headers={"Content-Disposition": "attachment; filename=pdf-jobs.csv"})
 
 
-@bp.route("/jobs/<int:job_id>")
+@bp.route("/jobs/<int(max=2147483647):job_id>")
 @login_required
 def job_detail(job_id):
     job = _own_job_or_404(job_id)
-    return render_template("job_detail.html", job=job, expired=(job.status == "done" and not job.available))
+    can_download = job.available and stored_path(job) is not None  # the file may have vanished from disk
+    gone = job.status == "done" and not can_download
+    return render_template("job_detail.html", job=job, can_download=can_download, gone=gone)
 
 
-@bp.route("/jobs/<int:job_id>/download")
+@bp.route("/jobs/<int(max=2147483647):job_id>/download")
 @login_required
 def download(job_id):
     job = _own_job_or_404(job_id)
@@ -123,7 +127,7 @@ def download(job_id):
                      mimetype="application/zip" if path.suffix == ".zip" else "application/pdf")
 
 
-@bp.route("/jobs/<int:job_id>/delete", methods=["POST"])
+@bp.route("/jobs/<int(max=2147483647):job_id>/delete", methods=["POST"])
 @login_required
 def delete_job(job_id):
     job = _own_job_or_404(job_id)
@@ -133,6 +137,11 @@ def delete_job(job_id):
     db.session.commit()
     flash("Job deleted.", "success")
     return redirect(url_for("main.jobs"))
+
+
+@bp.route("/favicon.ico")
+def favicon():
+    return redirect(url_for("static", filename="favicon.svg"), code=301)
 
 
 @bp.route("/healthz")

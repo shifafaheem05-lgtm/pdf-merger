@@ -53,6 +53,20 @@ class User(UserMixin, db.Model):
         return bool(self.locked_until and self.locked_until > utcnow())
 
 
+class LoginSession(db.Model):
+    """One row per signed-in browser. The cookie holds a random token; deleting the row signs that
+    browser out for good (logout, password change, disabled account), even if the cookie is copied."""
+    __tablename__ = "login_sessions"
+    __table_args__ = (Index("ix_login_sessions_user", "user_id"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    token_hash = db.Column(db.String(64), nullable=False, unique=True)  # sha256 of the cookie token
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    last_seen_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    user_agent = db.Column(db.String(200))
+
+
 class Job(db.Model):
     __tablename__ = "jobs"
     __table_args__ = (

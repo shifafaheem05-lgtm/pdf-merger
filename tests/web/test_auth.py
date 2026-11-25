@@ -3,7 +3,7 @@ from pdf_merger.web.extensions import db
 from pdf_merger.web.models import ActivityLog, User, utcnow
 from datetime import timedelta
 
-from .conftest import PASSWORD, add_user, login
+from .conftest import PASSWORD, login
 
 
 def register(client, **over):

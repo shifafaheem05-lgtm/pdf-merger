@@ -12,6 +12,24 @@
     });
   }
 
+  // Show times in the visitor's own time zone (the HTML text is UTC and stays as the fallback)
+  Array.prototype.forEach.call(document.querySelectorAll("time[data-local]"), function (t) {
+    var d = new Date(t.getAttribute("datetime"));
+    if (isNaN(d.getTime())) { return; }
+    t.title = t.textContent;
+    t.textContent = d.toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  });
+
+  // Escape closes the mobile menu
+  document.addEventListener("keydown", function (e) {
+    var nav = document.getElementById("nav");
+    if (e.key === "Escape" && toggle && nav && nav.classList.contains("open")) {
+      nav.classList.remove("open");
+      toggle.setAttribute("aria-expanded", "false");
+      toggle.focus();
+    }
+  });
+
   // Confirm before destructive actions
   document.addEventListener("submit", function (e) {
     var msg = e.target.getAttribute && e.target.getAttribute("data-confirm");

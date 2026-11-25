@@ -6,7 +6,10 @@ import os
 import secrets
 from pathlib import Path
 
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, Response, jsonify, render_template, request
+from markupsafe import Markup
+from sqlalchemy.exc import InterfaceError, OperationalError
+from werkzeug.exceptions import HTTPException
 from flask_wtf.csrf import CSRFError
 from werkzeug.middleware.proxy_fix import ProxyFix
 
@@ -99,11 +102,16 @@ def create_app(overrides: dict | None = None) -> Flask:
     # switches between Wi-Fi and mobile data in the middle of a job. Cookies are HttpOnly/SameSite.
     login_manager.session_protection = "basic"
 
+    from . import sessions
     from .models import User
 
     @login_manager.user_loader
     def load_user(user_id):
-        user = db.session.get(User, int(user_id)) if str(user_id).isdigit() else None
+        if not str(user_id).isdigit() or int(user_id) > 2**31 - 1:
+            return None
+        if not sessions.is_valid(int(user_id)):  # logged out / password changed / expired elsewhere
+            return None
+        user = db.session.get(User, int(user_id))
         return user if user and user.active else None  # disabled accounts are signed out at once
 
     from . import admin, auth, cli, main
@@ -123,12 +131,30 @@ def create_app(overrides: dict | None = None) -> Flask:
 
     @app.template_filter("when")
     def when(dt):
-        return dt.strftime("%Y-%m-%d %H:%M UTC") if dt else "-"
+        """UTC text that a small script (app.js) shows in the visitor's own time zone."""
+        if not dt:
+            return "-"
+        return Markup('<time datetime="{}Z" data-local>{}</time>').format(
+            dt.strftime("%Y-%m-%dT%H:%M:%S"), dt.strftime("%Y-%m-%d %H:%M UTC"))
+
+    _PLAIN = ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+              "<title>{title}</title><body style='font:16px system-ui;max-width:32rem;margin:15vh auto;padding:0 1rem'>"
+              "<h1>{title}</h1><p>{message}</p><p><a href='/'>Back to the start page</a></p>")
 
     def error_page(code, title, message):
         if request.path.startswith("/healthz"):
             return jsonify(error=title), code
-        return render_template("error.html", code=code, title=title, message=message), code
+        # Server-side problems use a page that needs no database (the database may be the problem).
+        template = "error_standalone.html" if code >= 500 else "error.html"
+        try:
+            body = render_template(template, code=code, title=title, message=message)
+        except Exception:
+            log.exception("could not render the error page")
+            body = _PLAIN.format(title=title, message=message)
+        response = Response(body, status=code, mimetype="text/html")
+        if code == 503:
+            response.headers["Retry-After"] = "30"
+        return response
 
     @app.errorhandler(CSRFError)
     def csrf_error(exc):
@@ -136,7 +162,11 @@ def create_app(overrides: dict | None = None) -> Flask:
         # The reason matters when a reverse proxy is misconfigured (wrong Host / X-Forwarded-Proto).
         log.warning("CSRF check failed on %s %s: %s", request.method, request.path, exc.description)
         from flask_login import current_user
-        if not current_user.is_authenticated:  # typically: the session expired while a page stayed open
+        try:
+            signed_in = current_user.is_authenticated
+        except (OperationalError, InterfaceError) as exc:  # looking the user up needs the database
+            return database_unavailable(exc)
+        if not signed_in:  # typically: the session expired while a page stayed open
             flash("Your session expired. Please sign in again.", "info")
             return redirect(url_for("auth.login"))
         return error_page(400, "Session expired", "Your form expired or was not valid. Please go back, reload the page and try again.")
@@ -147,9 +177,35 @@ def create_app(overrides: dict | None = None) -> Flask:
     app.register_error_handler(413, lambda e: error_page(413, "Upload too large", f"Uploads can be at most {app.config['MAX_CONTENT_LENGTH'] // (1024 * 1024)} MB in total."))
     app.register_error_handler(429, lambda e: error_page(429, "Too many requests", "Please wait a little and try again."))
 
+    _TEXTS = {
+        405: ("This page cannot be opened this way", "This address is used by a button or form in the app, so typing it in does not work. Go back to the start page and use the buttons there."),
+        408: ("The request took too long", "Please try again."),
+        414: ("Address too long", "The web address you used is too long."),
+        431: ("Request too large", "Please clear your cookies for this site and try again."),
+    }
+
+    @app.errorhandler(HTTPException)
+    def http_error(e):
+        code = e.code or 500
+        title, message = _TEXTS.get(code, (e.name, "Something went wrong with this request."))
+        return error_page(code, title, message)
+
+    @app.errorhandler(OperationalError)
+    @app.errorhandler(InterfaceError)
+    def database_unavailable(e):
+        log.error("database unavailable: %s", e)
+        try:
+            db.session.rollback()
+        except Exception:
+            pass
+        return error_page(503, "Temporarily unavailable", "We cannot reach our database right now. Nothing you did has been lost. Please try again in a minute.")
+
     @app.errorhandler(500)
     def server_error(e):
-        db.session.rollback()
+        try:
+            db.session.rollback()
+        except Exception:
+            pass
         return error_page(500, "Something went wrong", "An unexpected error occurred. It has been logged; please try again.")
 
     return app

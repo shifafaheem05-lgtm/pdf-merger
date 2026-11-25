@@ -114,7 +114,7 @@ def test_too_many_files(user_client, app):
 def test_page_limit(user_client, app):
     app.config["MAX_PAGES_PER_JOB"] = 4
     upload(user_client, "merge", [A, B])
-    assert "too many pages" in only_job().error
+    assert "limit is 4" in only_job().error and "1-3,7" not in only_job().error
 
 
 def test_upload_size_limit(user_client, app):
@@ -239,7 +239,7 @@ def test_csv_export_columns_and_content(user_client):
     assert r.mimetype == "text/csv" and "attachment" in r.headers["Content-Disposition"]
     lines = r.get_data(as_text=True).splitlines()
     assert lines[0] == "id,created_utc,operation,status,inputs,output,pages,size_bytes,error"
-    assert len(lines) == 2 and "my_file.pdf" in lines[1] and ",done," in lines[1]
+    assert len(lines) == 2 and "my file.pdf" in lines[1] and ",done," in lines[1]
 
 
 def test_csv_safe_blocks_formula_injection():

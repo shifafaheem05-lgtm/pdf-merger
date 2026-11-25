@@ -4,13 +4,15 @@
 <p><a href="{{ url_for('main.jobs') }}">&larr; My jobs</a></p>
 <h1>{{ job.operation|capitalize }} #{{ job.id }} {{ badge(job.status) }}</h1>
 <section class="card">
-  {% if job.available %}
+  {% if can_download %}
     <p><a class="btn btn-primary" href="{{ url_for('main.download', job_id=job.id) }}">Download {{ job.output_name }}</a>
     <span class="muted">{{ job.output_size|filesize }}{% if job.pages %} &middot; {{ job.pages }} pages{% endif %}{% if job.expires_at %} &middot; available until {{ job.expires_at|when }}{% endif %}</span></p>
   {% elif job.status == 'failed' %}
-    <div class="flash flash-error">{{ job.error }}</div>
-  {% elif expired %}
-    <div class="flash flash-error">The result file has expired and was deleted. You can run the job again.</div>
+    <div class="flash flash-error"><strong>This job did not work.</strong> {{ job.error }}</div>
+    <p><a class="btn btn-primary" href="{{ url_for('main.new_job', op=job.operation) }}">Try again</a></p>
+  {% elif gone %}
+    <div class="flash flash-error">The result file is no longer available (it expired or was removed). You can run the job again.</div>
+    <p><a class="btn btn-primary" href="{{ url_for('main.new_job', op=job.operation) }}">Run it again</a></p>
   {% endif %}
   <dl class="kv">
     <dt>Created</dt><dd>{{ job.created_at|when }}</dd>
@@ -18,6 +20,7 @@
     {% set labels = {'every': 'Pages per part', 'degrees': 'Rotation (clockwise)', 'pages': 'Pages', 'bookmarks': 'Bookmarks', 'ranges': 'Pages used per file'} %}
     {% for k, v in job.params.items() %}<dt>{{ labels.get(k, k|capitalize) }}</dt><dd>{% if v is sameas true %}Yes{% elif v is sameas false %}No{% elif v is string or v is number %}{{ v }}{% else %}{{ v|join(', ') }}{% endif %}</dd>{% endfor %}
   </dl>
+  {% if can_download %}<p><a href="{{ url_for('main.new_job', op=job.operation) }}">Do another {{ job.operation }}</a></p>{% endif %}
   <form method="post" action="{{ url_for('main.delete_job', job_id=job.id) }}" data-confirm="Delete this job and its result file?">{{ csrf() }}
     <button class="btn btn-danger" type="submit">Delete job</button></form>
 </section>
